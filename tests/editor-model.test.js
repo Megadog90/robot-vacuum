@@ -73,3 +73,87 @@ test('cloneMap does not share objects with map.js', () => {
   assert.equal(DOORS.find(d => d.a === 'guest').x, 435);
   assert.equal(DOCK.x, 300);
 });
+
+import { moveDoor, resizeDoor, moveDock, problems, exportText, MIN_HALF } from '../editor/model.js';
+import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+
+const doorIndex = (m, a, b) => m.doors.indexOf(doorOf(m, a, b));
+
+test('a door slides along its wall and stops at the end of the shared stretch', () => {
+  const m = fresh();
+  const i = doorIndex(m, 'guest', 'hallway');
+  moveDoor(m, i, 600);
+  assert.equal(m.doors[i].y, 600);
+  moveDoor(m, i, 999);
+  assert.equal(m.doors[i].y, 625);
+  assert.equal(m.doors[i].x, 435);
+});
+
+test('dragging a door end resizes it and keeps the other end still', () => {
+  const m = fresh();
+  const i = doorIndex(m, 'guest', 'hallway');
+  resizeDoor(m, i, +1, 610);
+  assert.equal(m.doors[i].half, 22.5);
+  assert.equal(m.doors[i].y, 587.5);
+});
+
+test('a door cannot be made narrower than the robot needs', () => {
+  const m = fresh();
+  const i = doorIndex(m, 'guest', 'hallway');
+  resizeDoor(m, i, +1, 560);
+  assert.equal(m.doors[i].half, MIN_HALF);
+  assert.equal(m.doors[i].y - m.doors[i].half, 565);
+});
+
+test('the current map has no problems', () => {
+  assert.deepEqual(problems(fresh()), []);
+});
+
+test('moving one room off a shared wall warns about its doorway', () => {
+  const m = fresh();
+  moveEdge(m, 'guest', 'left', 445, { single: true });
+  assert.ok(problems(m).includes('Doorway Guest–Hallway is not on a wall they share'), problems(m).join('; '));
+});
+
+test('overlapping rooms are reported', () => {
+  const m = fresh();
+  moveEdge(m, 'hallway', 'right', 460, { single: true });
+  assert.ok(problems(m).includes('Hallway and Guest overlap'), problems(m).join('; '));
+});
+
+test('a charger outside dining is reported', () => {
+  const m = fresh();
+  moveDock(m, 600.2, 600.4);
+  assert.deepEqual([m.dock.x, m.dock.y, m.dock.roomId], [600, 600, 'dining']);
+  assert.ok(problems(m).includes('The charger is not inside Dining'));
+});
+
+test('export writes map.js lines', () => {
+  const t = exportText(fresh());
+  assert.ok(t.includes("  room('master', 'Master', PINK, '🛏️', 268, 365, 164, 140),\n"));
+  assert.ok(t.includes("  door('office', 'master', 432, 470, 'v'),\n"));
+  assert.ok(t.includes("  door('entry', 'dining', 256.5, 910, 'h', 51.5),\n"));
+  assert.ok(t.endsWith("export const DOCK = { x: 300, y: 762, roomId: 'dining' };\n"));
+});
+
+test('export pasted into map.js gives back the same map', async () => {
+  // Replace each of the three blocks on its own (the door() helper sits between them).
+  let out = readFileSync(new URL('../js/map.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const parts = exportText(fresh()).split('\n\n');
+  for (const part of parts) {
+    const head = part.slice(0, part.indexOf('=') + 1);
+    const at = out.indexOf(head);
+    const end = head.includes('DOCK') ? out.indexOf('\n', at) + 1 : out.indexOf('\n];\n', at) + 4;
+    out = out.slice(0, at) + part.trimEnd() + '\n' + out.slice(end);
+  }
+  const tmp = new URL('../js/.map-roundtrip.tmp.mjs', import.meta.url);
+  writeFileSync(tmp, out);
+  try {
+    const m = await import(tmp.href);
+    assert.deepEqual(m.ROOMS, ROOMS);
+    assert.deepEqual(m.DOORS, DOORS);
+    assert.deepEqual(m.DOCK, DOCK);
+  } finally {
+    unlinkSync(tmp);
+  }
+});
