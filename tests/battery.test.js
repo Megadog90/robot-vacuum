@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROOMS, roomAt } from '../js/map.js';
+import { ROOMS, roomAt, getRoom } from '../js/map.js';
+import { sprinkle } from '../js/confetti.js';
 import { createWorld, setClosedDoors } from '../js/grid.js';
 import { createRobot, toggleRoom, startCleaning, stepRobot, togglePause, pressPlay, returnToCharge } from '../js/robot.js';
 import { batteryColor, BATTERY_LOW, CHARGE_RATE, CHARGE_SECONDS, DRIVE_SECONDS } from '../js/battery.js';
@@ -216,4 +217,42 @@ test('if a door shut while it charged blocks every room, it asks for help and â–
   pressPlay(robot, [], world);
   assert.equal(robot.current, room);
   assert.ok(roomCells(robot, world, room) >= cells && cells > 0);
+});
+
+test('un-picking every room while it charges leaves it docked, even with confetti on the floor', () => {
+  const { world, robot } = untilCharging();
+  const pieces = [];
+  const k = getRoom('kitchen').rect;
+  sprinkle(pieces, k.x + k.w / 2, k.y + k.h / 2);
+  for (const id of [...robot.queue]) toggleRoom(robot, id);
+  const events = [];
+  for (let t = 0; t < 10; t += DT) events.push(...stepRobot(robot, pieces, DT, world));
+  assert.equal(robot.state, 'docked');
+  assert.equal(robot.help, false);
+  assert.ok(!events.some(e => e.type === 'help'));
+});
+
+test('a trip home from ðŸ”Œ that gets stuck on the way never sets off again by itself', () => {
+  const world = createWorld();
+  const robot = createRobot();
+  toggleRoom(robot, 'living');
+  startCleaning(robot, [], world);
+  let since = null;
+  runUntil(robot, (r, t) => {
+    if (r.state === 'cleaning' && since === null) since = t;
+    return since !== null && t - since > 3;
+  }, world);
+  returnToCharge(robot, world);
+  togglePause(robot, [], world);
+  robot.battery = 10;
+  setClosedDoors(world, new Set(['dining|living']));
+  pressPlay(robot, [], world);
+  assert.equal(robot.help, true);
+  setClosedDoors(world, new Set());
+  pressPlay(robot, [], world);
+  assert.equal(robot.state, 'returning');
+  const { events } = runUntil(robot, r => r.state === 'docked', world);
+  assert.equal(events.find(e => e.type === 'docked').charging, false);
+  run(robot, 10, world);
+  assert.equal(robot.state, 'docked');
 });

@@ -25,7 +25,15 @@ const tray = document.getElementById('tray');
 
 const pieces = [];
 const robot = createRobot();
-const world = createWorld([], loadClosed(localStorage)); // closed doors stay closed across reloads
+// Saved data, or null where Safari won't even let the page look (cookies blocked).
+function store() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+const world = createWorld([], loadClosed(store())); // closed doors stay closed across reloads
 const trail = createTrail();
 const shade = createShade();
 let heading = robot.heading;
@@ -64,7 +72,7 @@ buttons.door.addEventListener('click', () => { setTool('door'); playTap(); });
 
 // ↺: a fresh start, exactly like a new page, with every door open.
 buttons.reset.addEventListener('click', () => {
-  clearClosed(localStorage);
+  clearClosed(store());
   location.reload();
 });
 
@@ -303,7 +311,7 @@ function tapDoor(p) {
     closed.add(key);
   }
   setClosedDoors(world, closed);
-  saveClosed(localStorage, closed);
+  saveClosed(store(), closed);
   playThunk();
   refreshShade();
 }

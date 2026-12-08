@@ -94,8 +94,8 @@ export function pressPlay(robot, pieces, world = defaultWorld()) {
     if (robot.state === 'docked') return startCleaning(robot, pieces, world);
     const events = [];
     if (robot.battery <= BATTERY_LOW) {
-      // Low on battery: the way is open again, so go and charge first.
-      robot.resumeAfterCharge = true;
+      // Low on battery: the way is open again, so go and charge first. (Only a
+      // low-battery trip sets off again by itself; goHomeLow already said so.)
       planReturn(robot, world, events);
       return events;
     }
@@ -319,6 +319,7 @@ function charge(robot, pieces, dt, world) {
   robot.charging = robot.battery < 100;
   if (robot.charging || !robot.resumeAfterCharge) return [];
   robot.resumeAfterCharge = false;
+  if (robot.queue.length === 0) return []; // every room un-picked while it charged: stay home
   return startCleaning(robot, pieces, world, { resume: true });
 }
 

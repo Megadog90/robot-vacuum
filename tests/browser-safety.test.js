@@ -56,3 +56,9 @@ test('doors only open or close while the robot is still', () => {
   const gate = body.indexOf('canEditFurniture(robot)');
   assert.ok(gate >= 0 && gate < body.indexOf('setClosedDoors('), 'tapDoor must check canEditFurniture before changing doors');
 });
+
+test('the game still starts when Safari will not even let it look at saved data', () => {
+  const main = src('js/main.js');
+  const bare = main.split('\n').filter(l => /\blocalStorage\b/.test(l) && !/window\.localStorage/.test(l));
+  assert.deepEqual(bare, [], 'reach localStorage only through a guarded helper');
+});
