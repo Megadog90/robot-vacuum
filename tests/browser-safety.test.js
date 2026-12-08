@@ -47,7 +47,7 @@ test('the low-battery voice says the agreed words, and is safe where speech is m
 });
 
 test('this release has its own offline cache version', () => {
-  assert.match(src('sw.js'), /const CACHE = 'vacuum-v10';/);
+  assert.match(src('sw.js'), /const CACHE = 'vacuum-v11';/);
 });
 
 test('doors only open or close while the robot is still', () => {
@@ -61,4 +61,9 @@ test('the game still starts when Safari will not even let it look at saved data'
   const main = src('js/main.js');
   const bare = main.split('\n').filter(l => /\blocalStorage\b/.test(l) && !/window\.localStorage/.test(l));
   assert.deepEqual(bare, [], 'reach localStorage only through a guarded helper');
+});
+
+test('the turn hint is drawn only with the furniture tool', () => {
+  assert.match(src('js/main.js'), /showTurn: tool === 'furniture'/);
+  assert.match(src('js/render.js'), /state\.showTurn/);
 });

@@ -411,6 +411,7 @@ function frame(now) {
     robot, heading, pieces, trail, celebrate, time, shade, wiggle,
     furniture: world.furniture,
     closed: world.closed,
+    showTurn: tool === 'furniture',
     held: held || (glide && { piece: glide.piece, ok: false }),
     order: pickedOrder(robot),
   });

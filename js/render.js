@@ -69,6 +69,51 @@ function roundedRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+// A sofa seen from above, in its own unturned frame centred on (0, 0): a backrest along
+// the top, an arm at each end, three seat cushions.
+function drawSofa(ctx, w, h, color) {
+  const x = -w / 2, y = -h / 2, back = h * 0.3, arm = w * 0.15;
+  ctx.fillStyle = color;
+  roundedRect(ctx, x, y, w, h, 4);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(70, 30, 10, .35)';
+  roundedRect(ctx, x, y, w, back, 3);
+  ctx.fill();
+  roundedRect(ctx, x, y, arm, h, 3);
+  ctx.fill();
+  roundedRect(ctx, x + w - arm, y, arm, h, 3);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(70, 30, 10, .45)';
+  ctx.lineWidth = 0.8;
+  const seat = w - 2 * arm;
+  ctx.beginPath();
+  for (const k of [1, 2]) {
+    ctx.moveTo(x + arm + (seat * k) / 3, y + back + 1);
+    ctx.lineTo(x + arm + (seat * k) / 3, y + h - 1.5);
+  }
+  ctx.stroke();
+}
+
+// A single bed seen from above, unturned frame: a pillow at the top, a blanket over the rest.
+function drawBed(ctx, w, h, color) {
+  const x = -w / 2, y = -h / 2;
+  ctx.fillStyle = color;
+  roundedRect(ctx, x, y, w, h, 4);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  roundedRect(ctx, x + 4, y + 3, w - 8, h * 0.17, 4);
+  ctx.fill();
+  ctx.fillStyle = '#cfdcf5';
+  roundedRect(ctx, x + 1.5, y + h * 0.27, w - 3, h * 0.73 - 1.5, 3);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(40, 60, 110, .4)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(x + 2, y + h * 0.35);
+  ctx.lineTo(x + w - 2, y + h * 0.35);
+  ctx.stroke();
+}
+
 function drawPiece(ctx, p, { alpha = 1, bad = false, wiggle = 0 } = {}) {
   const k = PIECES[p.kind];
   const r = pieceRect(p);
@@ -80,24 +125,57 @@ function drawPiece(ctx, p, { alpha = 1, bad = false, wiggle = 0 } = {}) {
   ctx.fillStyle = 'rgba(40, 30, 20, .25)';
   roundedRect(ctx, r.x + 2, r.y + 2, r.w, r.h, 4);
   ctx.fill();
-  ctx.fillStyle = k.color;
-  roundedRect(ctx, r.x, r.y, r.w, r.h, 4);
-  ctx.fill();
+  if (p.kind === 'sofa' || p.kind === 'bed') {
+    // Drawn unturned around the centre, then turned with the piece.
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    if (p.turned) ctx.rotate(Math.PI / 2);
+    (p.kind === 'sofa' ? drawSofa : drawBed)(ctx, k.w, k.h, k.color);
+    ctx.restore();
+    roundedRect(ctx, r.x, r.y, r.w, r.h, 4);
+  } else {
+    ctx.fillStyle = k.color;
+    roundedRect(ctx, r.x, r.y, r.w, r.h, 4);
+    ctx.fill();
+  }
   ctx.lineWidth = bad ? 2.5 : 1.2;
   ctx.strokeStyle = bad ? '#e63946' : 'rgba(60, 40, 20, .45)';
   ctx.stroke();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = '13px system-ui, sans-serif';
-  ctx.fillText(k.icon, p.x, p.y + 0.5);
+  if (p.kind !== 'sofa' && p.kind !== 'bed') {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '13px system-ui, sans-serif';
+    ctx.fillText(k.icon, p.x, p.y + 0.5);
+  }
   ctx.restore();
 }
 
-function drawFurniture(ctx, furniture, held, wiggle, time) {
+// "Tap me to turn": a little ↻ in the piece's top-right corner.
+function drawTurnHint(ctx, p) {
+  const r = pieceRect(p);
+  const cx = r.x + r.w - 4, cy = r.y + 4;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#3a86ff';
+  ctx.stroke();
+  ctx.fillStyle = '#3a86ff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 8px system-ui, sans-serif';
+  ctx.fillText('↻', cx, cy + 0.5);
+  ctx.restore();
+}
+
+function drawFurniture(ctx, furniture, held, wiggle, time, showTurn) {
   for (const p of furniture) {
     if (held && held.piece.id === p.id) continue;
     const w = wiggle && wiggle.id === p.id ? Math.sin((time - wiggle.t) * 40) * (3 * Math.PI / 180) : 0;
     drawPiece(ctx, p, { wiggle: w });
+    if (showTurn) drawTurnHint(ctx, p);
   }
   if (held) drawPiece(ctx, held.piece, { alpha: 0.8, bad: !held.ok });
 }
@@ -334,7 +412,7 @@ function drawCelebration(ctx, c) {
 }
 
 // state: { robot, heading, pieces, trail, order, celebrate, time,
-//          furniture, held, shade, wiggle, closed }
+//          furniture, held, shade, wiggle, closed, showTurn }
 export function drawFrame(ctx, t, state) {
   ctx.save();
   ctx.translate(t.ox, t.oy);
@@ -347,7 +425,7 @@ export function drawFrame(ctx, t, state) {
   drawClosedDoors(ctx, state.closed);
   drawLabels(ctx);
   drawConfetti(ctx, state.pieces);
-  drawFurniture(ctx, state.furniture || [], state.held || null, state.wiggle || null, state.time);
+  drawFurniture(ctx, state.furniture || [], state.held || null, state.wiggle || null, state.time, state.showTurn);
   drawBadges(ctx, state.order, state.robot.current, state.robot.blocked);
   drawDock(ctx, state.robot.state === 'docked', state.time);
   drawRobot(ctx, state.robot, state.heading);
