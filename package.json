@@ -1,0 +1,6 @@
+{
+  "name": "robot-vacuum",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}
