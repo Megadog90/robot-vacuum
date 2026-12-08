@@ -38,7 +38,7 @@ carries on where it left off. Reset gives him a fresh start without a grown-up r
   Measured: an average room takes about 28 s to clean plus about 4 s to get there, so five rooms take about
   160 s, i.e. 100 % → 15 % (85 % of 190 s ≈ 161 s). The longest drive home from any room is about 9 s;
   15 % is about 28 s, so it always has plenty left to get home.
-- When the level reaches 15 % while it is out cleaning, it says "Battery low. Returning to charge"
+- When the level reaches 15 % while it is out cleaning, it says "Low battery, returning to charge"
   (spoken, like the help message), keeps the room it was cleaning at the front of its list, keeps
   the floor it has already cleaned and the edge laps it has done, and drives home.
 - Docked, it charges at a rate that takes **7 seconds from 15 % to 100 %** (≈ 12.1 % per second), whether

@@ -323,7 +323,7 @@ function charge(robot, pieces, dt, world) {
   return startCleaning(robot, pieces, world, { resume: true });
 }
 
-// "Battery low. Returning to charge": keep the job and the floor done, and go home.
+// "Low battery, returning to charge": keep the job and the floor done, and go home.
 function goHomeLow(robot, world, events) {
   events.push({ type: 'lowBattery' });
   robot.resumeAfterCharge = true;

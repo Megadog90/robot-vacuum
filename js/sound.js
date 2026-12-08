@@ -6,7 +6,7 @@ let lastPickup = 0;
 let speechPrimed = false;
 
 export const HELP_TEXT = 'No route to destination. Please help';
-export const LOW_BATTERY_TEXT = 'Battery low. Returning to charge';
+export const LOW_BATTERY_TEXT = 'Low battery, returning to charge';
 
 function speech() {
   return typeof window !== 'undefined' && window.speechSynthesis && window.SpeechSynthesisUtterance

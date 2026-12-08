@@ -42,12 +42,12 @@ test('furniture is never dropped or turned while the robot is moving', () => {
 test('the low-battery voice says the agreed words, and is safe where speech is missing', async () => {
   globalThis.window = {};
   const { LOW_BATTERY_TEXT, speakLowBattery } = await import('../js/sound.js');
-  assert.equal(LOW_BATTERY_TEXT, 'Battery low. Returning to charge');
+  assert.equal(LOW_BATTERY_TEXT, 'Low battery, returning to charge');
   assert.doesNotThrow(() => speakLowBattery());
 });
 
 test('this release has its own offline cache version', () => {
-  assert.match(src('sw.js'), /const CACHE = 'vacuum-v9';/);
+  assert.match(src('sw.js'), /const CACHE = 'vacuum-v10';/);
 });
 
 test('doors only open or close while the robot is still', () => {
