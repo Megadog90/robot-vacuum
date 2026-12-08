@@ -1,4 +1,5 @@
 import { ROOMS, DOORS, DOCK, ROBOT_R, MAP_BOUNDS, getRoom } from './map.js';
+import { doorKey } from './doors.js';
 import { PIECES, pieceRect } from './furniture.js';
 import { CELL, cellCenter } from './grid.js';
 
@@ -168,6 +169,38 @@ function drawRooms(ctx) {
   }
 }
 
+// A closed door: a wooden slab filling the opening, with a darker edge and a knob.
+function drawClosedDoors(ctx, closed) {
+  if (!closed || closed.size === 0) return;
+  const T = 7; // thickness
+  for (const d of DOORS) {
+    if (!closed.has(doorKey(d))) continue;
+    const len = d.half * 2;
+    const r = d.wall === 'v'
+      ? { x: d.x - T / 2, y: d.y - d.half, w: T, h: len }
+      : { x: d.x - d.half, y: d.y - T / 2, w: len, h: T };
+    ctx.fillStyle = '#a8713f';
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#6b4423';
+    ctx.strokeRect(r.x, r.y, r.w, r.h);
+    // Wood grain: one line down the middle.
+    ctx.beginPath();
+    if (d.wall === 'v') { ctx.moveTo(d.x, r.y + 3); ctx.lineTo(d.x, r.y + r.h - 3); }
+    else { ctx.moveTo(r.x + 3, d.y); ctx.lineTo(r.x + r.w - 3, d.y); }
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+    // The knob, near one end.
+    const k = d.half - 5;
+    ctx.beginPath();
+    ctx.arc(d.wall === 'v' ? d.x : d.x + k, d.wall === 'v' ? d.y + k : d.y, 2.6, 0, Math.PI * 2);
+    ctx.fillStyle = '#f2c14e';
+    ctx.fill();
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+  }
+}
+
 function drawLabels(ctx) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -301,7 +334,7 @@ function drawCelebration(ctx, c) {
 }
 
 // state: { robot, heading, pieces, trail, order, celebrate, time,
-//          furniture, held, shade, wiggle }
+//          furniture, held, shade, wiggle, closed }
 export function drawFrame(ctx, t, state) {
   ctx.save();
   ctx.translate(t.ox, t.oy);
@@ -311,6 +344,7 @@ export function drawFrame(ctx, t, state) {
   ctx.drawImage(state.trail, MAP_BOUNDS.x, MAP_BOUNDS.y, MAP_BOUNDS.w, MAP_BOUNDS.h);
   ctx.globalAlpha = 1;
   if (state.shade) ctx.drawImage(state.shade, MAP_BOUNDS.x, MAP_BOUNDS.y, MAP_BOUNDS.w, MAP_BOUNDS.h);
+  drawClosedDoors(ctx, state.closed);
   drawLabels(ctx);
   drawConfetti(ctx, state.pieces);
   drawFurniture(ctx, state.furniture || [], state.held || null, state.wiggle || null, state.time);

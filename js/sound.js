@@ -6,6 +6,7 @@ let lastPickup = 0;
 let speechPrimed = false;
 
 export const HELP_TEXT = 'No route to destination. Please help';
+export const LOW_BATTERY_TEXT = 'Battery low. Returning to charge';
 
 function speech() {
   return typeof window !== 'undefined' && window.speechSynthesis && window.SpeechSynthesisUtterance
@@ -70,12 +71,26 @@ export function playUhOh() {
   tone(392, 0.22, 0.3, 0.1, 'triangle');
 }
 
-// Say the help message out loud, where the device can speak.
-export function speakHelp() {
+// A door closing or opening: a short low knock.
+export function playThunk() {
+  tone(140, 0, 0.12, 0.16, 'square');
+  tone(95, 0.03, 0.16, 0.12, 'sine');
+}
+
+// Say something out loud, where the device can speak.
+function say(text) {
   const sp = speech();
   if (!sp) return;
   sp.cancel();
-  const u = new window.SpeechSynthesisUtterance(HELP_TEXT);
+  const u = new window.SpeechSynthesisUtterance(text);
   u.rate = 0.95;
   sp.speak(u);
+}
+
+export function speakHelp() {
+  say(HELP_TEXT);
+}
+
+export function speakLowBattery() {
+  say(LOW_BATTERY_TEXT);
 }

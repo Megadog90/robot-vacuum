@@ -38,3 +38,21 @@ test('furniture is never dropped or turned while the robot is moving', () => {
   const gate = body.indexOf('canEditFurniture(robot)');
   assert.ok(gate >= 0 && gate < body.indexOf('commitFurniture('), 'endDrag must check canEditFurniture before changing furniture');
 });
+
+test('the low-battery voice says the agreed words, and is safe where speech is missing', async () => {
+  globalThis.window = {};
+  const { LOW_BATTERY_TEXT, speakLowBattery } = await import('../js/sound.js');
+  assert.equal(LOW_BATTERY_TEXT, 'Battery low. Returning to charge');
+  assert.doesNotThrow(() => speakLowBattery());
+});
+
+test('this release has its own offline cache version', () => {
+  assert.match(src('sw.js'), /const CACHE = 'vacuum-v8';/);
+});
+
+test('doors only open or close while the robot is still', () => {
+  const body = src('js/main.js').split('function tapDoor(p) {')[1];
+  assert.ok(body, 'main.js has tapDoor(p)');
+  const gate = body.indexOf('canEditFurniture(robot)');
+  assert.ok(gate >= 0 && gate < body.indexOf('setClosedDoors('), 'tapDoor must check canEditFurniture before changing doors');
+});

@@ -1,10 +1,12 @@
 import { MAP_BOUNDS, DOCK, roomAt } from './map.js';
 import { sprinkle } from './confetti.js';
 import { createRobot, toggleRoom, pickedOrder, returnToCharge, stepRobot, isBusy, pressPlay, canEditFurniture } from './robot.js';
+import { batteryColor } from './battery.js';
+import { doorAt, doorKey, robotInDoor, loadClosed, saveClosed, clearClosed } from './doors.js';
 import { fitTransform, screenToMap } from './view.js';
 import { drawFrame, createTrail, clearTrail, stampTrail, createShade, paintShade } from './render.js';
-import { unlockAudio, playPickup, playTap, playChime, playBoop, playUhOh, speakHelp } from './sound.js';
-import { createWorld, setFurniture, explore, shadeMask } from './grid.js';
+import { unlockAudio, playPickup, playTap, playChime, playBoop, playUhOh, playThunk, speakHelp, speakLowBattery } from './sound.js';
+import { createWorld, setFurniture, setClosedDoors, explore, shadeMask } from './grid.js';
 import { createPiece, pieceRect, turned, canPlace, slideOff } from './furniture.js';
 
 const canvas = document.getElementById('map');
@@ -13,6 +15,8 @@ const buttons = {
   confetti: document.getElementById('tool-confetti'),
   pick: document.getElementById('tool-pick'),
   furniture: document.getElementById('tool-furniture'),
+  door: document.getElementById('tool-door'),
+  reset: document.getElementById('reset'),
   charge: document.getElementById('charge'),
   clean: document.getElementById('clean'),
 };
@@ -21,7 +25,7 @@ const tray = document.getElementById('tray');
 
 const pieces = [];
 const robot = createRobot();
-const world = createWorld([]);
+const world = createWorld([], loadClosed(localStorage)); // closed doors stay closed across reloads
 const trail = createTrail();
 const shade = createShade();
 let heading = robot.heading;
@@ -50,21 +54,33 @@ function setTool(name) {
   buttons.confetti.classList.toggle('active', name === 'confetti');
   buttons.pick.classList.toggle('active', name === 'pick');
   buttons.furniture.classList.toggle('active', name === 'furniture');
+  buttons.door.classList.toggle('active', name === 'door');
   tray.classList.toggle('off', name !== 'furniture');
 }
 buttons.confetti.addEventListener('click', () => { setTool('confetti'); playTap(); });
 buttons.pick.addEventListener('click', () => { setTool('pick'); playTap(); });
 buttons.furniture.addEventListener('click', () => { setTool('furniture'); playTap(); });
+buttons.door.addEventListener('click', () => { setTool('door'); playTap(); });
+
+// ↺: a fresh start, exactly like a new page, with every door open.
+buttons.reset.addEventListener('click', () => {
+  clearClosed(localStorage);
+  location.reload();
+});
 
 // What the robot says and does that the player should hear about.
 function handleEvents(events) {
   for (const ev of events) {
     if (ev.type === 'pickup') playPickup();
     if (ev.type === 'docked') {
-      playChime();
-      startCelebration(ev.collected);
+      // Home only to charge: the party waits until the whole job is done.
+      if (!ev.charging) {
+        playChime();
+        startCelebration(ev.collected);
+      }
       refreshShade();
     }
+    if (ev.type === 'lowBattery') speakLowBattery();
     if (ev.type === 'help') {
       playUhOh();
       speakHelp();
@@ -243,6 +259,8 @@ canvas.addEventListener('pointerdown', e => {
       return;
     }
     startDrag(e, hit, 'floor', { dx: hit.x - p.x, dy: hit.y - p.y });
+  } else if (tool === 'door') {
+    tapDoor(p);
   } else if (tool === 'confetti') {
     sprinkleAt(p);
     lastSprinkle.set(e.pointerId, performance.now());
@@ -263,6 +281,33 @@ canvas.addEventListener('pointermove', e => {
   sprinkleAt(toMap(e));
 });
 
+// Close or open the door under the finger. Only while the robot is still, and never
+// shut on the robot.
+function tapDoor(p) {
+  const d = doorAt(p.x, p.y);
+  if (!d) return;
+  if (!canEditFurniture(robot)) {
+    pulsePlay();
+    playUhOh();
+    return;
+  }
+  const key = doorKey(d);
+  const closed = new Set(world.closed);
+  if (closed.has(key)) {
+    closed.delete(key);
+  } else {
+    if (robotInDoor(d, robot)) {
+      playUhOh();
+      return;
+    }
+    closed.add(key);
+  }
+  setClosedDoors(world, closed);
+  saveClosed(localStorage, closed);
+  playThunk();
+  refreshShade();
+}
+
 // Confetti that lands on furniture slides off it.
 function sprinkleAt(p) {
   const added = sprinkle(pieces, p.x, p.y);
@@ -272,6 +317,24 @@ function sprinkleAt(p) {
 const endPointer = e => lastSprinkle.delete(e.pointerId);
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
+
+// ---- Battery bar ----
+const batteryEl = document.getElementById('battery');
+const batteryFill = batteryEl.querySelector('.fill');
+const batteryPct = batteryEl.querySelector('.pct');
+let batteryShown = '';
+function updateBattery() {
+  const pct = Math.round(robot.battery);
+  const look = `${pct}|${robot.charging}`;
+  if (look === batteryShown) return;
+  batteryShown = look;
+  batteryFill.style.width = `${pct}%`;
+  batteryPct.textContent = `${pct}%`;
+  batteryEl.className = `${batteryColor(pct)}${robot.charging ? ' charging' : ''}`;
+  batteryEl.setAttribute('aria-label', `Battery ${pct}%${robot.charging ? ', charging' : ''}`);
+}
+updateBattery();
+refreshShade(); // doors remembered from last time may already shut rooms off
 
 // ---- Celebration ----
 const SPARK_COLORS = ['#ff4d6d', '#ffb703', '#3a86ff', '#8338ec', '#06d6a0'];
@@ -324,6 +387,7 @@ function frame(now) {
   }
   heading = turnToward(heading, robot.heading, dt * 10);
   updatePlayButton();
+  updateBattery();
   updateCelebration(dt);
   if (wiggle && time - wiggle.t > 0.3) wiggle = null;
   if (glide) {
@@ -338,6 +402,7 @@ function frame(now) {
   drawFrame(ctx, view, {
     robot, heading, pieces, trail, celebrate, time, shade, wiggle,
     furniture: world.furniture,
+    closed: world.closed,
     held: held || (glide && { piece: glide.piece, ok: false }),
     order: pickedOrder(robot),
   });

@@ -57,9 +57,35 @@
     100% { transform: scale(1); }
   }
   #clean.pulse { animation: pulse .5s ease-out; }
+  #battery {
+    display: flex; gap: 10px; justify-content: center; align-items: center;
+    padding: 8px 0 2px; pointer-events: none;
+    --c: #06d6a0;
+  }
+  #battery.yellow { --c: #ffb703; }
+  #battery.red { --c: #ff4d6d; }
+  #battery .shell {
+    width: 120px; height: 44px; box-sizing: border-box; padding: 4px;
+    border: 5px solid #4f5d8a; border-radius: 10px; background: #fff;
+  }
+  #battery .fill { height: 100%; width: 100%; border-radius: 4px; background: var(--c); }
+  #battery .nub { width: 7px; height: 18px; margin-left: -10px; background: #4f5d8a; border-radius: 0 4px 4px 0; }
+  #battery .pct { font-size: 30px; font-weight: 800; color: #2b2d42; min-width: 2.9em; font-variant-numeric: tabular-nums; }
+  #battery .bolt { font-size: 30px; visibility: hidden; }
+  #battery.charging .bolt { visibility: visible; }
+  #reset { background: #fff4e6; border-color: #f0cfa0; }
+  @media (max-width: 860px) {
+    #bar { gap: 10px; }
+    .btn { width: 66px; height: 66px; font-size: 34px; }
+    .gap { width: 22px; }
+  }
 </style>
 </head>
 <body>
+<div id="battery" role="img" aria-label="Battery 100%">
+  <div class="shell"><div class="fill"></div></div><div class="nub"></div>
+  <span class="pct">100%</span><span class="bolt">⚡</span>
+</div>
 <canvas id="map"></canvas>
 <div id="tray" class="off">
   <button class="piece" data-kind="sofa" aria-label="Sofa" title="Sofa">🛋️</button>
@@ -69,9 +95,12 @@
   <button class="piece" data-kind="plant" aria-label="Plant" title="Plant">🪴</button>
 </div>
 <div id="bar">
+  <button class="btn" id="reset" aria-label="Start again" title="Start again">↺</button>
+  <div class="gap"></div>
   <button class="btn active" id="tool-confetti" aria-label="Confetti" title="Confetti">🎉</button>
   <button class="btn" id="tool-pick" aria-label="Pick rooms" title="Pick rooms">👆</button>
   <button class="btn" id="tool-furniture" aria-label="Furniture" title="Furniture">🛋️</button>
+  <button class="btn" id="tool-door" aria-label="Doors" title="Doors">🚪</button>
   <div class="gap"></div>
   <button class="btn" id="charge" aria-label="Return to charge" title="Return to charge">🔌</button>
   <button class="btn" id="clean" aria-label="Clean" title="Clean">▶️</button>

@@ -1,6 +1,6 @@
 // Offline support: keep every file of the game in a cache and serve from it.
 // Bump CACHE on each release so iPads pick up the new version.
-const CACHE = 'vacuum-v7';
+const CACHE = 'vacuum-v8';
 const FILES = [
   './',
   'index.html',
