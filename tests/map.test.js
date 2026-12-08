@@ -104,3 +104,10 @@ test('the entry is completely open along its top', () => {
   assert.equal(d.x - d.half, e.x);
   assert.equal(d.x + d.half, e.x + e.w);
 });
+
+test('the laundry opens into the hallway, not dining', () => {
+  const d = doorBetween('laundry', 'hallway');
+  assert.ok(d);
+  assert.equal(d.wall, 'v');
+  assert.equal(doorBetween('laundry', 'dining'), null);
+});

@@ -30,7 +30,7 @@ export const DOORS = [
   door('office', 'master', 432, 470, 'v'),
   door('master', 'hallway', 411, 505, 'h'),
   door('bathroom', 'hallway', 388, 600, 'v'),
-  door('laundry', 'dining', 340, 748, 'h'),
+  door('laundry', 'hallway', 388, 706, 'v'),
   door('hallway', 'dining', 411, 748, 'h'),
   door('guest', 'hallway', 435, 580, 'v'),
   door('conrad', 'hallway', 435, 700, 'v'),

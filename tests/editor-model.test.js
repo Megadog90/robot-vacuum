@@ -54,7 +54,7 @@ test('a horizontal wall moves and carries its doors', () => {
   assert.equal(getR(m, 'laundry').rect.h, 75);
   assert.equal(getR(m, 'dining').rect.y, 740);
   assert.equal(getR(m, 'dining').rect.y + getR(m, 'dining').rect.h, 910);
-  assert.equal(doorOf(m, 'laundry', 'dining').y, 740);
+  assert.equal(doorOf(m, 'hallway', 'dining').y, 740);
   assert.equal(doorOf(m, 'kitchen', 'dining').x, 170);
 });
 
