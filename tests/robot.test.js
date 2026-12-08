@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DOCK, getRoom, doorBetween } from '../js/map.js';
+import { DOCK, ROOMS, ROBOT_R, getRoom, doorBetween } from '../js/map.js';
 import { sprinkle, countIn } from '../js/confetti.js';
-import { zigzag, edgeLoop } from '../js/path.js';
+import { createWorld, explore, reachable } from '../js/grid.js';
 import { createRobot, toggleRoom, pickedOrder, startCleaning, returnToCharge, stepRobot, togglePause, isBusy } from '../js/robot.js';
 import { pathIsLegal, seededRand } from './helpers.js';
 
@@ -97,8 +97,11 @@ test('confetti dropped where the robot already cleaned is still picked up before
     return cleaningSince !== null && t - cleaningSince >= 8;
   });
   assert.equal(robot.state, 'cleaning');
+  // The inset corner nearest the door: the first place it cleaned.
   const door = doorBetween('conrad', 'hallway');
-  const first = zigzag(getRoom('conrad'), { x: door.x + 12, y: door.y })[0];
+  const r = getRoom('conrad').rect;
+  const top = r.y + ROBOT_R, bottom = r.y + r.h - ROBOT_R;
+  const first = { x: r.x + ROBOT_R, y: Math.abs(door.y - top) < Math.abs(door.y - bottom) ? top : bottom };
   while (countIn(pieces, 'conrad') < 30) sprinkle(pieces, first.x, first.y, seededRand(countIn(pieces, 'conrad') + 50));
   const { events } = runUntil(robot, pieces, docked);
   assert.equal(countIn(pieces, 'conrad'), 0);
@@ -230,15 +233,40 @@ test('in each room it goes round the edges first, then zigzags', () => {
   const robot = createRobot();
   toggleRoom(robot, 'conrad');
   startCleaning(robot, pieces);
-  let at = null;
+  const seen = [];
   runUntil(robot, pieces, r => {
-    if (r.state === 'cleaning') at = { x: r.x, y: r.y, wps: r.waypoints.map(p => ({ x: p.x, y: p.y })) };
-    return at !== null;
+    if (r.state === 'cleaning') seen.push({ x: r.x, y: r.y });
+    return docked(r);
   });
   const room = getRoom('conrad');
-  const loop = edgeLoop(room, at.wps[0]);
-  assert.deepEqual(at.wps.slice(0, 5), loop);
-  assert.deepEqual(at.wps.slice(5), zigzag(room, loop[0]));
+  const { x, y, w, h } = room.rect;
+  const centre = { x: x + w / 2, y: y + h / 2 };
+  const firstCentre = seen.findIndex(p => Math.hypot(p.x - centre.x, p.y - centre.y) <= 9); // lanes are under 18 apart
+  assert.ok(firstCentre > 0, 'never crossed the middle of the room');
+  const corners = [[x + ROBOT_R, y + ROBOT_R], [x + w - ROBOT_R, y + ROBOT_R], [x + w - ROBOT_R, y + h - ROBOT_R], [x + ROBOT_R, y + h - ROBOT_R]];
+  for (const [cx, cy] of corners) {
+    const at = seen.findIndex(p => Math.hypot(p.x - cx, p.y - cy) <= 4.5);
+    assert.ok(at >= 0 && at < firstCentre, `corner (${cx},${cy}) not visited before the middle`);
+  }
+});
+
+test('the robot remembers the floor it cleaned', () => {
+  const pieces = [];
+  fill(pieces, 'conrad', 30, 51);
+  const robot = createRobot();
+  toggleRoom(robot, 'conrad');
+  startCleaning(robot, pieces);
+  runUntil(robot, pieces, docked);
+  const { grid } = createWorld();
+  const ex = explore(grid, DOCK.x, DOCK.y);
+  const k = ROOMS.findIndex(r => r.id === 'conrad');
+  let total = 0, marked = 0;
+  for (let i = 0; i < grid.open.length; i++) {
+    if (grid.room[i] !== k || !reachable(ex, i)) continue;
+    total++;
+    if (robot.cleaned[i]) marked++;
+  }
+  assert.ok(marked >= 0.9 * total, `${marked}/${total}`);
 });
 
 test('pause freezes the robot where it is, and resuming carries on to a clean room', () => {

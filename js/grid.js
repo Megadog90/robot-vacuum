@@ -6,6 +6,7 @@ import { PICKUP_R, EDGE } from './confetti.js';
 import { pieceRect } from './furniture.js';
 
 export const CELL = 3;
+export const MAP_ORIGIN = { x: MAP_BOUNDS.x, y: MAP_BOUNDS.y }; // top-left of cell 0
 const EPS = 1e-9;
 const REACH = PICKUP_R - 0.5; // a cell centre this close to a piece is close enough to suck it up
 
