@@ -86,15 +86,15 @@ test('the kitchen opens to dining at the bottom right', () => {
   assert.ok(d.y > k.y + k.h * 0.75, `door at y ${d.y} is not near the bottom`);
 });
 
-test('the living room has one door, at the top left, into the kitchen', () => {
+test('the living room has one door, along its top, into dining', () => {
   const ds = doorsOf('living');
   assert.equal(ds.length, 1);
   const d = ds[0];
   const l = getRoom('living').rect;
   assert.equal(d.wall, 'h');
   assert.equal(d.y, l.y);
-  assert.ok(d.x < l.x + l.w / 2);
-  assert.ok(doorBetween('living', 'kitchen'));
+  assert.ok(doorBetween('living', 'dining'));
+  assert.equal(doorBetween('living', 'kitchen'), null);
 });
 
 test('the entry is completely open along its top', () => {

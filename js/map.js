@@ -36,7 +36,7 @@ export const DOORS = [
   door('conrad', 'hallway', 435, 700, 'v'),
   door('playroom', 'dining', 435, 840, 'v'),
   door('kitchen', 'dining', 170, 893, 'v'),     // bottom right of the kitchen
-  door('living', 'kitchen', 118, 910, 'h'),    // the living room's only way in, top left
+  door('living', 'dining', 187.5, 910, 'h'),   // the living room's only way in, top right, into dining
   door('entry', 'dining', 256.5, 910, 'h', 51.5), // entry is wide open along its top
 ];
 
