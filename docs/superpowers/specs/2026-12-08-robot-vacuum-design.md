@@ -65,13 +65,15 @@ L-shapes):
 | Bathroom (tub) | blue | 283–385, 508–665 |
 | Laundry (washer) | yellow | 283–385, 665–748 |
 | Hallway (door) | green | 390–432, 505–750 |
-| Conrad (kid face) | pink | 435–578, 508–640 |
-| Guest (bed) | yellow | 435–578, 640–770 |
+| Guest (bed) | yellow | 435–578, 505–640 |
+| Conrad (kid face) | pink | 435–578, 640–770 |
 | Playroom (box) | green | 435–578, 770–915 |
 | Kitchen (stove) | blue | 98–175, 750–910 |
 | Dining (fork & knife) | pink | 165–432, 748–945 |
 | Living (sofa) | green | 70–205, 910–1060 |
 | Entry (door) | yellow | 205–308, 945–1060 |
+
+*Guest and Conrad swapped places 2026-12-08 at the parent's request.*
 
 **Dock:** at the green marker, top edge of Dining just below Laundry (≈ 282, 742).
 

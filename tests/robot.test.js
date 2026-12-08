@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DOCK, getRoom } from '../js/map.js';
+import { DOCK, getRoom, doorBetween } from '../js/map.js';
 import { sprinkle, countIn } from '../js/confetti.js';
 import { zigzag, edgeLoop } from '../js/path.js';
 import { createRobot, toggleRoom, pickedOrder, startCleaning, returnToCharge, stepRobot, togglePause, isBusy } from '../js/robot.js';
@@ -97,7 +97,8 @@ test('confetti dropped where the robot already cleaned is still picked up before
     return cleaningSince !== null && t - cleaningSince >= 8;
   });
   assert.equal(robot.state, 'cleaning');
-  const first = zigzag(getRoom('conrad'), { x: 447, y: 580 })[0];
+  const door = doorBetween('conrad', 'hallway');
+  const first = zigzag(getRoom('conrad'), { x: door.x + 12, y: door.y })[0];
   while (countIn(pieces, 'conrad') < 30) sprinkle(pieces, first.x, first.y, seededRand(countIn(pieces, 'conrad') + 50));
   const { events } = runUntil(robot, pieces, docked);
   assert.equal(countIn(pieces, 'conrad'), 0);

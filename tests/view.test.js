@@ -6,9 +6,9 @@ import { fitTransform, screenToMap, mapToScreen } from '../js/view.js';
 for (const [w, h] of [[1024, 768], [768, 1024], [1366, 1024]]) {
   test(`a tap lands in the room under the finger at ${w}x${h}`, () => {
     const t = fitTransform(MAP_BOUNDS, w, h);
-    const s = mapToScreen(t, 500, 570);
+    const s = mapToScreen(t, 500, 700);
     const m = screenToMap(t, s.x, s.y);
-    assert.ok(Math.abs(m.x - 500) < 1e-9 && Math.abs(m.y - 570) < 1e-9);
+    assert.ok(Math.abs(m.x - 500) < 1e-9 && Math.abs(m.y - 700) < 1e-9);
     assert.equal(roomAt(m.x, m.y).id, 'conrad');
   });
 

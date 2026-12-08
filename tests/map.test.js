@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { ROOMS, DOORS, DOCK, MAP_BOUNDS, ROBOT_R, DOOR_HALF, roomAt, getRoom, doorBetween } from '../js/map.js';
 
 test('roomAt finds the room under a point', () => {
-  assert.equal(roomAt(500, 570).id, 'conrad');
+  assert.equal(roomAt(500, 570).id, 'guest');
+  assert.equal(roomAt(500, 700).id, 'conrad');
   assert.equal(roomAt(300, 762).id, 'dining');
   assert.equal(roomAt(20, 20), null);
 });

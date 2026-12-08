@@ -12,7 +12,7 @@ test('sprinkling outside every room adds nothing', () => {
 
 test('sprinkling in a room adds up to 6 pieces, all inside that room', () => {
   const pieces = [];
-  const added = sprinkle(pieces, 500, 570, seededRand(2));
+  const added = sprinkle(pieces, 500, 700, seededRand(2));
   assert.ok(added > 0 && added <= 6);
   assert.equal(pieces.length, added);
   const r = getRoom('conrad').rect;
@@ -35,7 +35,7 @@ test('sprinkling near a wall keeps pieces 2 units inside the room', () => {
 
 test('sprinkling at MAX_CONFETTI still works, dropping the oldest pieces', () => {
   const pieces = Array.from({ length: MAX_CONFETTI }, (_, i) => ({ x: 100, y: 800, roomId: 'kitchen', color: '#f00', angle: 0, old: i }));
-  const added = sprinkle(pieces, 500, 570, seededRand(3));
+  const added = sprinkle(pieces, 500, 700, seededRand(3));
   assert.ok(added > 0);
   assert.equal(pieces.length, MAX_CONFETTI);
   assert.equal(countIn(pieces, 'conrad'), added);
