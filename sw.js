@@ -18,6 +18,7 @@ const FILES = [
   'js/grid.js',
   'js/furniture.js',
   'js/doors.js',
+  'js/battery.js',
 ];
 
 self.addEventListener('install', e => {

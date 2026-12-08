@@ -2,6 +2,7 @@ import { ROOMS, DOCK, ROBOT_R, roomAt } from './map.js';
 import { edgeLap, coverLanes } from './path.js';
 import { createWorld, explore, reachable, routeTo, pickupCell, startCell, connect, cellCenter, CELL, MAP_ORIGIN } from './grid.js';
 import { collect, countIn, PICKUP_R } from './confetti.js';
+import { BATTERY_LOW, DRAIN_RATE, CHARGE_RATE } from './battery.js';
 
 export const SPEED = 60; // map units per second; Conrad's edge lap + zigzag ≈ 1730 units ≈ 29 s
 
@@ -24,6 +25,10 @@ export function createRobot() {
     help: false, // stuck: "No route to destination. Please help"
     blocked: new Set(), // picked rooms it could not get to when it last planned
     unfinished: null, // the room just finished with confetti left out of reach
+    battery: 100, // %
+    charging: false,
+    resumeAfterCharge: false, // came home on low battery: set off again once full
+    keepProgress: false, // the job was cut short by low battery: the next start carries on
   };
 }
 
@@ -88,9 +93,16 @@ export function pressPlay(robot, pieces, world = defaultWorld()) {
     robot.help = false;
     if (robot.state === 'docked') return startCleaning(robot, pieces, world);
     const events = [];
+    if (robot.battery <= BATTERY_LOW) {
+      // Low on battery: the way is open again, so go and charge first.
+      robot.resumeAfterCharge = true;
+      planReturn(robot, world, events);
+      return events;
+    }
     nextLeg(robot, world, events, false);
     return events;
   }
+  if (robot.state === 'docked' && robot.resumeAfterCharge) return []; // it sets off by itself when full
   if (isBusy(robot)) return togglePause(robot, pieces, world);
   return startCleaning(robot, pieces, world);
 }
@@ -119,7 +131,8 @@ export function pickedOrder(robot) {
   return robot.current ? [robot.current, ...robot.queue] : [...robot.queue];
 }
 
-export function startCleaning(robot, pieces, world = defaultWorld()) {
+// resume: carrying on after charging, so keep the floor and edge laps already done.
+export function startCleaning(robot, pieces, world = defaultWorld(), { resume = false } = {}) {
   const events = [];
   if (robot.state !== 'docked' && robot.state !== 'returning') return events;
   robot.help = false;
@@ -135,18 +148,21 @@ export function startCleaning(robot, pieces, world = defaultWorld()) {
       return events;
     }
   }
-  if (robot.state === 'docked' || !robot.cleaned) {
+  const keep = (resume || robot.keepProgress) && robot.cleaned;
+  if (!keep && (robot.state === 'docked' || !robot.cleaned)) {
     robot.cleaned = new Uint8Array(world.grid.open.length);
     robot.edgeDone = new Set();
   }
-  robot.collected = 0;
+  if (!keep) robot.collected = 0;
   nextLeg(robot, world, events, robot.state === 'docked');
+  robot.keepProgress = Boolean(keep && robot.help); // still stuck: the next try carries on too
   return events;
 }
 
 // Stop and drive back to the dock. The picked rooms are kept, so ▶ carries on with them.
 export function returnToCharge(robot, world = defaultWorld()) {
   const events = [];
+  robot.resumeAfterCharge = false;
   if (robot.state === 'docked') {
     robot.help = false;
     return events;
@@ -266,7 +282,7 @@ function arrive(robot, pieces, events, world) {
       robot.state = 'docked';
       robot.waypoints = [];
       robot.heading = -Math.PI / 2;
-      events.push({ type: 'docked', collected: robot.collected });
+      events.push({ type: 'docked', collected: robot.collected, charging: robot.resumeAfterCharge });
       return;
   }
 }
@@ -297,10 +313,38 @@ function pickUp(robot, pieces, events) {
   }
 }
 
+// On the dock: charge, and after a low-battery trip set off again once full.
+function charge(robot, pieces, dt, world) {
+  robot.battery = Math.min(100, robot.battery + CHARGE_RATE * dt);
+  robot.charging = robot.battery < 100;
+  if (robot.charging || !robot.resumeAfterCharge) return [];
+  robot.resumeAfterCharge = false;
+  return startCleaning(robot, pieces, world, { resume: true });
+}
+
+// "Battery low. Returning to charge": keep the job and the floor done, and go home.
+function goHomeLow(robot, world, events) {
+  events.push({ type: 'lowBattery' });
+  robot.resumeAfterCharge = true;
+  robot.keepProgress = true;
+  if (robot.current) robot.queue.unshift(robot.current);
+  robot.current = null;
+  planReturn(robot, world, events);
+}
+
+const OUT_CLEANING = new Set(['traveling', 'cleaning', 'tidying']);
+
 // Advance the robot by dt seconds. Returns the events that happened.
 export function stepRobot(robot, pieces, dt, world = defaultWorld()) {
+  if (robot.state === 'docked') return charge(robot, pieces, dt, world);
   const events = [];
-  if (robot.state === 'docked' || robot.paused || robot.help) return events;
+  robot.charging = false;
+  if (robot.paused || robot.help) return events;
+  robot.battery = Math.max(0, robot.battery - DRAIN_RATE * dt);
+  if (robot.battery <= BATTERY_LOW && OUT_CLEANING.has(robot.state)) {
+    goHomeLow(robot, world, events);
+    if (robot.help) return events;
+  }
   let budget = SPEED * dt;
   for (let guard = 0; guard < 50; guard++) {
     if (robot.waypoints.length === 0) {
