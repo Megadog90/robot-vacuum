@@ -3,6 +3,15 @@
 
 let ac = null;
 let lastPickup = 0;
+let speechPrimed = false;
+
+export const HELP_TEXT = 'No route to destination. Please help';
+
+function speech() {
+  return typeof window !== 'undefined' && window.speechSynthesis && window.SpeechSynthesisUtterance
+    ? window.speechSynthesis
+    : null;
+}
 
 export function unlockAudio() {
   if (!ac) {
@@ -11,6 +20,12 @@ export function unlockAudio() {
     ac = new AC();
   }
   if (ac.state !== 'running') ac.resume(); // iOS uses 'interrupted' after backgrounding
+  // iOS only lets a page speak after it has spoken once during a touch.
+  const sp = speech();
+  if (sp && !speechPrimed) {
+    speechPrimed = true;
+    sp.speak(new window.SpeechSynthesisUtterance(''));
+  }
 }
 
 function tone(freq, start, length, volume, type = 'sine') {
@@ -41,4 +56,26 @@ export function playTap() {
 
 export function playChime() {
   [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, i * 0.14, 0.45, 0.12, 'triangle'));
+}
+
+// "That won't fit": a soft low two-note step down.
+export function playBoop() {
+  tone(330, 0, 0.12, 0.09, 'sine');
+  tone(247, 0.1, 0.16, 0.09, 'sine');
+}
+
+// "Uh-oh": two notes, the second lower.
+export function playUhOh() {
+  tone(523.25, 0, 0.18, 0.1, 'triangle');
+  tone(392, 0.22, 0.3, 0.1, 'triangle');
+}
+
+// Say the help message out loud, where the device can speak.
+export function speakHelp() {
+  const sp = speech();
+  if (!sp) return;
+  sp.cancel();
+  const u = new window.SpeechSynthesisUtterance(HELP_TEXT);
+  u.rate = 0.95;
+  sp.speak(u);
 }

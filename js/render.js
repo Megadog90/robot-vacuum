@@ -1,4 +1,6 @@
 import { ROOMS, DOORS, DOCK, ROBOT_R, MAP_BOUNDS, getRoom } from './map.js';
+import { PIECES, pieceRect } from './furniture.js';
+import { CELL, cellCenter } from './grid.js';
 
 const WALL = '#4f5d8a';
 const WALL_W = 4;
@@ -23,6 +25,115 @@ export function stampTrail(trail, x, y) {
   g.beginPath();
   g.arc((x - MAP_BOUNDS.x) * TRAIL_RES, (y - MAP_BOUNDS.y) * TRAIL_RES, ROBOT_R * TRAIL_RES, 0, Math.PI * 2);
   g.fill();
+}
+
+// Grey stripes over floor the robot can't get to. Painted once per change, drawn every frame.
+export function createShade(doc = document) {
+  return createTrail(doc);
+}
+
+export function paintShade(shade, grid, mask) {
+  const g = shade.getContext('2d');
+  g.save();
+  g.clearRect(0, 0, shade.width, shade.height);
+  g.fillStyle = '#000';
+  const s = CELL * TRAIL_RES;
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i]) continue;
+    const p = cellCenter(grid, i);
+    g.fillRect((p.x - CELL / 2 - MAP_BOUNDS.x) * TRAIL_RES, (p.y - CELL / 2 - MAP_BOUNDS.y) * TRAIL_RES, s + 0.5, s + 0.5);
+  }
+  // Keep only diagonal stripes of the filled area: 3 units wide every 8 units.
+  g.globalCompositeOperation = 'destination-in';
+  g.strokeStyle = 'rgba(90, 100, 120, .35)';
+  g.lineWidth = 3 * TRAIL_RES;
+  g.beginPath();
+  const step = 8 * TRAIL_RES;
+  for (let d = -shade.height; d < shade.width; d += step) {
+    g.moveTo(d, shade.height);
+    g.lineTo(d + shade.height, 0);
+  }
+  g.stroke();
+  g.restore();
+}
+
+// A rounded rectangle path (arcTo: older iPads have no roundRect).
+function roundedRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawPiece(ctx, p, { alpha = 1, bad = false, wiggle = 0 } = {}) {
+  const k = PIECES[p.kind];
+  const r = pieceRect(p);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(p.x, p.y);
+  ctx.rotate(wiggle);
+  ctx.translate(-p.x, -p.y);
+  ctx.fillStyle = 'rgba(40, 30, 20, .25)';
+  roundedRect(ctx, r.x + 2, r.y + 2, r.w, r.h, 4);
+  ctx.fill();
+  ctx.fillStyle = k.color;
+  roundedRect(ctx, r.x, r.y, r.w, r.h, 4);
+  ctx.fill();
+  ctx.lineWidth = bad ? 2.5 : 1.2;
+  ctx.strokeStyle = bad ? '#e63946' : 'rgba(60, 40, 20, .45)';
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '13px system-ui, sans-serif';
+  ctx.fillText(k.icon, p.x, p.y + 0.5);
+  ctx.restore();
+}
+
+function drawFurniture(ctx, furniture, held, wiggle, time) {
+  for (const p of furniture) {
+    if (held && held.piece.id === p.id) continue;
+    const w = wiggle && wiggle.id === p.id ? Math.sin((time - wiggle.t) * 40) * (3 * Math.PI / 180) : 0;
+    drawPiece(ctx, p, { wiggle: w });
+  }
+  if (held) drawPiece(ctx, held.piece, { alpha: 0.8, bad: !held.ok });
+}
+
+// "No route to destination. Please help" in a speech bubble over the robot.
+function drawHelp(ctx, robot) {
+  const lines = ['No route to destination.', 'Please help'];
+  ctx.font = 'bold 10px system-ui, sans-serif';
+  const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 14, h = 32;
+  let x = robot.x - w / 2, y = robot.y - ROBOT_R - 12 - h;
+  x = Math.min(Math.max(x, MAP_BOUNDS.x + 2), MAP_BOUNDS.x + MAP_BOUNDS.w - w - 2);
+  y = Math.max(y, MAP_BOUNDS.y + 2);
+  ctx.save();
+  roundedRect(ctx, x, y, w, h, 8);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#e63946';
+  ctx.stroke();
+  // Tail pointing at the robot.
+  const tx = Math.min(Math.max(robot.x, x + 10), x + w - 10);
+  if (y + h < robot.y) {
+    ctx.beginPath();
+    ctx.moveTo(tx - 5, y + h);
+    ctx.lineTo(robot.x, robot.y - ROBOT_R - 2);
+    ctx.lineTo(tx + 5, y + h);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillRect(tx - 4, y + h - 2, 8, 3);
+  }
+  ctx.fillStyle = '#2b2d42';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(lines[0], x + w / 2, y + 10);
+  ctx.fillText(lines[1], x + w / 2, y + 22);
+  ctx.restore();
 }
 
 function drawRooms(ctx) {
@@ -83,7 +194,7 @@ function drawConfetti(ctx, pieces) {
   }
 }
 
-function drawBadges(ctx, order, current) {
+function drawBadges(ctx, order, current, blocked = new Set()) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   order.forEach((id, i) => {
@@ -100,6 +211,10 @@ function drawBadges(ctx, order, current) {
     ctx.fillStyle = active ? '#ffffff' : '#3a86ff';
     ctx.font = 'bold 12px system-ui, sans-serif';
     ctx.fillText(String(i + 1), x, y + 0.5);
+    if (blocked.has(id)) {
+      ctx.font = '10px system-ui, sans-serif';
+      ctx.fillText('⛔', x + 12, y + 0.5);
+    }
   });
 }
 
@@ -185,7 +300,8 @@ function drawCelebration(ctx, c) {
   ctx.globalAlpha = 1;
 }
 
-// state: { robot, heading, pieces, trail, order, celebrate, time }
+// state: { robot, heading, pieces, trail, order, celebrate, time,
+//          furniture, held, shade, wiggle }
 export function drawFrame(ctx, t, state) {
   ctx.save();
   ctx.translate(t.ox, t.oy);
@@ -194,12 +310,15 @@ export function drawFrame(ctx, t, state) {
   ctx.globalAlpha = 0.4;
   ctx.drawImage(state.trail, MAP_BOUNDS.x, MAP_BOUNDS.y, MAP_BOUNDS.w, MAP_BOUNDS.h);
   ctx.globalAlpha = 1;
+  if (state.shade) ctx.drawImage(state.shade, MAP_BOUNDS.x, MAP_BOUNDS.y, MAP_BOUNDS.w, MAP_BOUNDS.h);
   drawLabels(ctx);
   drawConfetti(ctx, state.pieces);
-  drawBadges(ctx, state.order, state.robot.current);
+  drawFurniture(ctx, state.furniture || [], state.held || null, state.wiggle || null, state.time);
+  drawBadges(ctx, state.order, state.robot.current, state.robot.blocked);
   drawDock(ctx, state.robot.state === 'docked', state.time);
   drawRobot(ctx, state.robot, state.heading);
   if (state.robot.paused) drawPaused(ctx, state.robot);
+  if (state.robot.help) drawHelp(ctx, state.robot);
   if (state.celebrate) drawCelebration(ctx, state.celebrate);
   ctx.restore();
 }

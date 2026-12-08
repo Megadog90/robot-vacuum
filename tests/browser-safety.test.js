@@ -26,3 +26,9 @@ test('sound wakes back up after iOS interrupts it', async () => {
   unlockAudio();
   assert.equal(resumed, 1);
 });
+
+test('speaking for help is safe where speech is missing', async () => {
+  globalThis.window = {};
+  const { speakHelp } = await import('../js/sound.js');
+  assert.doesNotThrow(() => speakHelp());
+});
