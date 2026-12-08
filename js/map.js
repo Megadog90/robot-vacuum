@@ -11,33 +11,33 @@ const room = (id, name, color, icon, x, y, w, h) => ({ id, name, color, icon, re
 export const ROOMS = [
   room('master', 'Master', PINK, '🛏️', 268, 365, 164, 140),
   room('office', 'Office', BLUE, '📚', 432, 365, 105, 140),
-  room('bathroom', 'Bathroom', BLUE, '🛁', 283, 505, 105, 160),
-  room('laundry', 'Laundry', YELLOW, '🧺', 283, 665, 105, 83),
-  room('hallway', 'Hallway', GREEN, '🚪', 388, 505, 47, 243),
-  room('guest', 'Guest', YELLOW, '🛏️', 435, 505, 143, 135),
-  room('conrad', 'Conrad', PINK, '🧒', 435, 640, 143, 130),
-  room('playroom', 'Playroom', GREEN, '🧸', 435, 770, 143, 145),
-  room('kitchen', 'Kitchen', BLUE, '🍳', 98, 748, 72, 162),
-  room('dining', 'Dining', PINK, '🍽️', 170, 748, 265, 162),
-  room('living', 'Living', GREEN, '🛋️', 70, 910, 135, 150),
-  room('entry', 'Entry', YELLOW, '🚪', 205, 910, 103, 150),
+  room('bathroom', 'Bathroom', BLUE, '🛁', 283, 505, 105, 174),
+  room('laundry', 'Laundry', YELLOW, '🧺', 283, 679, 105, 58),
+  room('hallway', 'Hallway', GREEN, '🚪', 388, 505, 44, 232),
+  room('guest', 'Guest', YELLOW, '🛏️', 432, 505, 146, 135),
+  room('conrad', 'Conrad', PINK, '🧒', 432, 640, 146, 130),
+  room('playroom', 'Playroom', GREEN, '🧸', 432, 770, 146, 137),
+  room('kitchen', 'Kitchen', BLUE, '🍳', 104, 762, 64, 145),
+  room('dining', 'Dining', PINK, '🍽️', 168, 737, 264, 170),
+  room('living', 'Living', GREEN, '🛋️', 81, 907, 124, 112),
+  room('entry', 'Entry', YELLOW, '🚪', 205, 907, 103, 113),
 ];
 
 // half = half the width of the opening.
 const door = (a, b, x, y, wall, half = DOOR_HALF) => ({ a, b, x, y, wall, half });
 
 export const DOORS = [
-  door('office', 'master', 432, 470, 'v'),
-  door('master', 'hallway', 411, 505, 'h'),
-  door('bathroom', 'hallway', 388, 600, 'v'),
-  door('laundry', 'hallway', 388, 706, 'v'),
-  door('hallway', 'dining', 411, 748, 'h'),
-  door('guest', 'hallway', 435, 580, 'v'),
-  door('conrad', 'hallway', 435, 700, 'v'),
-  door('playroom', 'dining', 435, 840, 'v'),
-  door('kitchen', 'dining', 170, 893, 'v'),     // bottom right of the kitchen
-  door('living', 'dining', 187.5, 910, 'h'),   // the living room's only way in, top right, into dining
-  door('entry', 'dining', 256.5, 910, 'h', 51.5), // entry is wide open along its top
+  door('office', 'master', 432, 435.5, 'v', 35.5),
+  door('master', 'hallway', 410, 505, 'h', 22),
+  door('bathroom', 'hallway', 388, 655.5, 'v', 23.5),
+  door('laundry', 'hallway', 388, 705.5, 'v'),
+  door('hallway', 'dining', 410, 737, 'h', 22),
+  door('guest', 'hallway', 432, 620, 'v', 20),
+  door('conrad', 'hallway', 432, 663, 'v', 23),
+  door('playroom', 'dining', 432, 804.5, 'v', 22.5),
+  door('kitchen', 'dining', 168, 880.5, 'v', 26.5), // bottom right of the kitchen
+  door('living', 'dining', 186, 907, 'h', 18),      // the living room's only way in, top right, into dining
+  door('entry', 'dining', 256.5, 907, 'h', 51.5),   // entry is wide open along its top
 ];
 
 export const DOCK = { x: 300, y: 762, roomId: 'dining' };

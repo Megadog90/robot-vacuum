@@ -1,13 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROOMS, DOCK, getRoom } from '../js/map.js';
-import { sprinkle } from '../js/confetti.js';
-import { isFree, createWorld, setFurniture, setClosedDoors, explore, reachable, pickupCell, cellCenter, cellOf, lineOfSight, connect, routeTo, shadeMask } from '../js/grid.js';
+import { ROOMS, DOCK, getRoom, doorBetween } from '../js/map.js';
+import { sprinkle, PICKUP_R } from '../js/confetti.js';
+import { isFree, rectDistance, createWorld, setFurniture, setClosedDoors, explore, reachable, pickupCell, cellCenter, cellOf, lineOfSight, connect, routeTo, shadeMask } from '../js/grid.js';
 import { seededRand, pathIsLegal } from './helpers.js';
 import { createPiece, pieceRect, canPlace, slideOff } from '../js/furniture.js';
 
-// A rect covering the conrad–hallway doorway (door at 435,700).
-const DOOR_BLOCK = createPiece('chair', 435, 700);
+// A chair in the middle of the conrad–hallway doorway, which blocks it.
+const CONRAD_DOOR = doorBetween('conrad', 'hallway');
+const DOOR_BLOCK = createPiece('chair', CONRAD_DOOR.x, CONRAD_DOOR.y);
 
 function reachedRooms(grid, ex) {
   const seen = new Set();
@@ -18,15 +19,16 @@ function reachedRooms(grid, ex) {
 }
 
 test("isFree is true at a room's inset corner and false closer to the wall", () => {
-  const r = getRoom('conrad').rect;
+  const r = getRoom('master').rect; // a corner with no doorway near it
   assert.equal(isFree(r.x + 9, r.y + 9), true);
   assert.equal(isFree(r.x + 8, r.y + 9), false);
 });
 
 test('isFree lets the centre through a door only inside its corridor', () => {
-  assert.equal(isFree(435, 700), true);
-  assert.equal(isFree(435, 700 + 15 - 9 + 1), false);
-  assert.equal(isFree(435, 600), false);
+  const d = CONRAD_DOOR;
+  assert.equal(isFree(d.x, d.y), true);
+  assert.equal(isFree(d.x, d.y + d.half - 9 + 1), false);
+  assert.equal(isFree(d.x, 560), false); // on the wall, away from every door
 });
 
 test('furniture blocks the robot\'s centre within ROBOT_R of it', () => {
@@ -138,7 +140,7 @@ test('connect leaves visible pairs alone and detours round a blocked pair', () =
 
 test('explore from inside a doorway finds a start cell', () => {
   const { grid } = createWorld();
-  assert.ok(explore(grid, 435, 700).start >= 0);
+  assert.ok(explore(grid, CONRAD_DOOR.x, CONRAD_DOOR.y).start >= 0);
 });
 
 test('a robot boxed in by furniture reaches nothing', () => {
@@ -162,15 +164,17 @@ test('shadeMask is empty with no furniture', () => {
   assert.equal(mask.reduce((a, b) => a + b, 0), 0);
 });
 
-test('shadeMask covers a sealed room and nothing else', () => {
+test('shadeMask covers a sealed room, and outside it only slivers tucked right beside the blocker', () => {
   const { grid } = createWorld([DOOR_BLOCK]);
   const mask = shadeMask(grid, explore(grid, DOCK.x, DOCK.y));
   const k = ROOMS.findIndex(r => r.id === 'conrad');
   const r = getRoom('conrad').rect;
   let inside = 0, shaded = 0;
   for (let i = 0; i < mask.length; i++) {
-    if (mask[i]) assert.equal(grid.room[i], k, `shaded a ${ROOMS[grid.room[i]]?.id} cell`);
     const p = cellCenter(grid, i);
+    if (mask[i] && grid.room[i] !== k) {
+      assert.ok(rectDistance(p.x, p.y, pieceRect(DOOR_BLOCK)) < PICKUP_R, `shaded a ${ROOMS[grid.room[i]]?.id} cell at (${p.x},${p.y})`);
+    }
     if (grid.room[i] === k && p.x >= r.x + 4 && p.x <= r.x + r.w - 4 && p.y >= r.y + 4 && p.y <= r.y + r.h - 4) {
       inside++;
       if (mask[i]) shaded++;
@@ -192,10 +196,11 @@ test('building the world, exploring and shading takes under 150 ms', () => {
 });
 
 test('confetti squeezed between furniture and a wall is shaded', () => {
-  const plant = createPiece('plant', 470, 901); // 6 units from the playroom's bottom wall
-  const pieces = [{ x: 470, y: 905, roomId: 'playroom' }];
+  const bottom = getRoom('playroom').rect.y + getRoom('playroom').rect.h;
+  const plant = createPiece('plant', 470, bottom - 14); // 6 units from the playroom's bottom wall
+  const pieces = [{ x: 470, y: bottom - 10, roomId: 'playroom' }];
   slideOff(pieces, [plant]);
-  assert.ok(pieces[0].y > 909, 'slid into the gap behind the plant');
+  assert.ok(pieces[0].y > bottom - 6, 'slid into the gap behind the plant');
   const { grid } = createWorld([plant]);
   const ex = explore(grid, DOCK.x, DOCK.y);
   const mask = shadeMask(grid, ex);
@@ -239,8 +244,9 @@ test('every piece of confetti the robot cannot reach lies on shaded floor', () =
 const LIVING_SHUT = () => new Set(['dining|living']);
 
 test('a closed door is a wall', () => {
-  assert.equal(isFree(187.5, 910, [], LIVING_SHUT()), false);
-  assert.equal(isFree(187.5, 910), true);
+  const d = doorBetween('living', 'dining');
+  assert.equal(isFree(d.x, d.y, [], LIVING_SHUT()), false);
+  assert.equal(isFree(d.x, d.y), true);
 });
 
 test("closing the living room's only door cuts it off, and opening it lets it back in", () => {
@@ -269,7 +275,9 @@ test("closing the hallway's door into dining cuts off the whole bedroom wing", (
 
 test('lineOfSight does not pass through a closed door', () => {
   const world = createWorld([], LIVING_SHUT());
-  assert.equal(lineOfSight(world.grid, { x: 187.5, y: 890 }, { x: 187.5, y: 930 }), false);
+  const d = doorBetween('living', 'dining');
+  const a = { x: d.x, y: d.y - 20 }, b = { x: d.x, y: d.y + 20 };
+  assert.equal(lineOfSight(world.grid, a, b), false);
   const open = createWorld();
-  assert.equal(lineOfSight(open.grid, { x: 187.5, y: 890 }, { x: 187.5, y: 930 }), true);
+  assert.equal(lineOfSight(open.grid, a, b), true);
 });

@@ -307,6 +307,15 @@ export function routeTo(grid, ex, from, goal) {
   return straighten(grid, [from, ...cells.map(i => cellPoint(grid, i))]);
 }
 
+// The nearest point to (x, y) that is `gap` outside rect r, moving straight off one side.
+function offEdge(x, y, r, gap) {
+  const cands = [
+    { x: r.x - gap, y }, { x: r.x + r.w + gap, y },
+    { x, y: r.y - gap }, { x, y: r.y + r.h + gap },
+  ];
+  return cands.reduce((best, c) => (Math.hypot(c.x - x, c.y - y) < Math.hypot(best.x - x, best.y - y) ? c : best));
+}
+
 // 1 for floor the robot can never get close enough to clean: any spot in the cell where
 // confetti can sit (inside the room by EDGE, off furniture) that no reachable cell of the
 // same room is within pickup reach of.
@@ -339,12 +348,20 @@ export function shadeMask(grid, ex) {
     const x0 = x + EDGE, x1 = x + w - EDGE, y0 = y + EDGE, y1 = y + h - EDGE;
     // Does the cell's square reach the area confetti can land on at all?
     if (p.x + CELL / 2 < x0 || p.x - CELL / 2 > x1 || p.y + CELL / 2 < y0 || p.y - CELL / 2 > y1) continue;
-    // Sample the square (3 × 3), clamped to that area; skip spots on furniture.
+    // Sample the square (3 × 3), clamped to that area. Confetti can sit anywhere more
+    // than 1 unit from furniture, so a spot on (or touching) furniture is moved just off
+    // its nearest edge; skipped only if that leaves the square or lands on furniture.
     for (let a = -1; a <= 1 && !mask[i]; a++) {
       for (let b = -1; b <= 1; b++) {
-        const sx = Math.min(x1, Math.max(x0, p.x + (a * CELL) / 2));
-        const sy = Math.min(y1, Math.max(y0, p.y + (b * CELL) / 2));
-        if (rects.some(r => rectDistance(sx, sy, r) <= 1)) continue;
+        let sx = Math.min(x1, Math.max(x0, p.x + (a * CELL) / 2));
+        let sy = Math.min(y1, Math.max(y0, p.y + (b * CELL) / 2));
+        const under = rects.find(r => rectDistance(sx, sy, r) <= 1);
+        if (under) {
+          ({ x: sx, y: sy } = offEdge(sx, sy, under, 1.01));
+          if (Math.abs(sx - p.x) > CELL / 2 || Math.abs(sy - p.y) > CELL / 2) continue;
+          if (sx < x0 || sx > x1 || sy < y0 || sy > y1) continue;
+          if (rects.some(r => rectDistance(sx, sy, r) <= 1)) continue;
+        }
         if (pickupCell(grid, ex, { x: sx, y: sy, roomId: ROOMS[room[i]].id }) < 0) {
           mask[i] = 1;
           break;

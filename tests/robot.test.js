@@ -313,7 +313,8 @@ test('Return to charge while paused un-pauses and heads home', () => {
 });
 
 // ---- Furniture ----
-const doorChair = () => createPiece('chair', 435, 700); // seals conrad off from the hallway
+const CONRAD_DOOR = doorBetween('conrad', 'hallway');
+const doorChair = () => createPiece('chair', CONRAD_DOOR.x, CONRAD_DOOR.y); // seals conrad off from the hallway
 const rectsOf = world => world.furniture.map(pieceRect);
 const asksForHelp = events => events.some(e => e.type === 'help');
 

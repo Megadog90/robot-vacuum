@@ -47,7 +47,7 @@ test('the low-battery voice says the agreed words, and is safe where speech is m
 });
 
 test('this release has its own offline cache version', () => {
-  assert.match(src('sw.js'), /const CACHE = 'vacuum-v8';/);
+  assert.match(src('sw.js'), /const CACHE = 'vacuum-v9';/);
 });
 
 test('doors only open or close while the robot is still', () => {

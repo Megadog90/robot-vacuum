@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROOMS, DOCK, ROBOT_R, getRoom } from '../js/map.js';
+import { ROOMS, DOCK, ROBOT_R, getRoom, doorBetween } from '../js/map.js';
+const CONRAD_DOOR = doorBetween('conrad', 'hallway');
 import { LANE, edgeLap, coverLanes } from '../js/path.js';
 import { createWorld, explore, cellCenter, CELL } from '../js/grid.js';
 import { createPiece, pieceRect } from '../js/furniture.js';
@@ -127,7 +128,7 @@ test('lanes skip floor already cleaned', () => {
 });
 
 test('a sealed room has no lap and no lanes', () => {
-  const { lap, lanes } = plan('conrad', [createPiece('chair', 435, 700)]);
+  const { lap, lanes } = plan('conrad', [createPiece('chair', CONRAD_DOOR.x, CONRAD_DOOR.y)]);
   assert.deepEqual(lap, []);
   assert.deepEqual(lanes, []);
 });

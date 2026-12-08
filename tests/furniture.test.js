@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DOCK, getRoom, roomAt } from '../js/map.js';
+import { DOCK, getRoom, roomAt, doorBetween } from '../js/map.js';
+const CONRAD_DOOR = doorBetween('conrad', 'hallway');
 import { sprinkle } from '../js/confetti.js';
 import { createWorld, explore, pickupCell, rectDistance } from '../js/grid.js';
 import { PIECES, createPiece, pieceRect, turned, canPlace, slideOff } from '../js/furniture.js';
@@ -36,11 +37,11 @@ test('a piece sticking outside the floor is refused', () => {
 });
 
 test('a piece across a wall is refused', () => {
-  assert.equal(canPlace(createPiece('sofa', 432, 420), [], docked), 'floor');
+  assert.equal(canPlace(createPiece('sofa', 432, 380), [], docked), 'floor');
 });
 
 test('a piece across a doorway is allowed', () => {
-  assert.equal(canPlace(createPiece('chair', 435, 700), [], docked), null);
+  assert.equal(canPlace(createPiece('chair', CONRAD_DOOR.x, CONRAD_DOOR.y), [], docked), null);
 });
 
 test('overlapping another piece is refused; touching is fine', () => {

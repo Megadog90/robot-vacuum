@@ -1,9 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROOMS, DOORS, DOCK } from '../js/map.js';
+import * as house from '../js/map.js';
+import { ROOMS, DOORS, DOCK } from './editor-fixture-map.js';
 import { cloneMap, linkedEdges, moveEdge } from '../editor/model.js';
 
+// The editor's behaviour is tested on a fixed sample layout; the real house is only
+// used where a test is about the real house (no problems, round trip, not mutated).
 const fresh = () => cloneMap(ROOMS, DOORS, DOCK);
+const freshHouse = () => cloneMap(house.ROOMS, house.DOORS, house.DOCK);
 const getR = (m, id) => m.rooms.find(r => r.id === id);
 const doorOf = (m, a, b) => m.doors.find(d => (d.a === a && d.b === b) || (d.a === b && d.b === a));
 
@@ -66,12 +70,12 @@ test('single moves only the grabbed room', () => {
 });
 
 test('cloneMap does not share objects with map.js', () => {
-  const m = fresh();
-  moveEdge(m, 'guest', 'left', 445);
-  moveEdge(m, 'laundry', 'bottom', 740);
-  assert.equal(ROOMS.find(r => r.id === 'guest').rect.x, 435);
-  assert.equal(DOORS.find(d => d.a === 'guest').x, 435);
-  assert.equal(DOCK.x, 300);
+  const before = JSON.stringify([house.ROOMS, house.DOORS, house.DOCK]);
+  const m = freshHouse();
+  moveEdge(m, 'guest', 'left', m.rooms.find(r => r.id === 'guest').rect.x + 10);
+  moveEdge(m, 'laundry', 'bottom', m.rooms.find(r => r.id === 'laundry').rect.y + 20);
+  moveDock(m, 310, 770);
+  assert.equal(JSON.stringify([house.ROOMS, house.DOORS, house.DOCK]), before);
 });
 
 import { moveDoor, resizeDoor, moveDock, problems, exportText, MIN_HALF } from '../editor/model.js';
@@ -106,6 +110,7 @@ test('a door cannot be made narrower than the robot needs', () => {
 });
 
 test('the current map has no problems', () => {
+  assert.deepEqual(problems(freshHouse()), []);
   assert.deepEqual(problems(fresh()), []);
 });
 
