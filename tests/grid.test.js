@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ROOMS, DOCK, getRoom } from '../js/map.js';
 import { sprinkle } from '../js/confetti.js';
-import { isFree, createWorld, setFurniture, explore, reachable, pickupCell, cellCenter } from '../js/grid.js';
-import { seededRand } from './helpers.js';
+import { isFree, createWorld, setFurniture, explore, reachable, pickupCell, cellCenter, cellOf, lineOfSight, connect, routeTo, shadeMask } from '../js/grid.js';
+import { seededRand, pathIsLegal } from './helpers.js';
 
 // A rect covering the conrad–hallway doorway (door at 435,700).
 const DOOR_BLOCK = { x: 427, y: 692, w: 16, h: 16 };
@@ -83,4 +83,109 @@ test('setFurniture bumps the version and rebuilds the grid', () => {
   assert.notEqual(world.grid, before);
   assert.deepEqual(world.furniture, [DOOR_BLOCK]);
   assert.equal(reachedRooms(world.grid, explore(world.grid, DOCK.x, DOCK.y)).has('conrad'), false);
+});
+
+// The reachable cell in a room with the shortest drive.
+function nearestIn(grid, ex, roomId) {
+  const k = ROOMS.findIndex(r => r.id === roomId);
+  let best = -1;
+  for (let i = 0; i < grid.open.length; i++) {
+    if (grid.room[i] === k && reachable(ex, i) && (best < 0 || ex.dist[i] < ex.dist[best])) best = i;
+  }
+  return best;
+}
+
+test('routeTo from the dock to every room never crosses a wall', () => {
+  const { grid } = createWorld();
+  const ex = explore(grid, DOCK.x, DOCK.y);
+  for (const room of ROOMS) {
+    const route = routeTo(grid, ex, DOCK, nearestIn(grid, ex, room.id));
+    const err = pathIsLegal([DOCK, ...route]);
+    assert.equal(err, null, `dock -> ${room.id}: ${err}`);
+    if (route.length) assert.equal(route.at(-1).roomId, room.id);
+    for (const p of route) assert.equal(typeof p.roomId, 'string');
+  }
+});
+
+test('routes go round furniture', () => {
+  const sofa = { x: 200, y: 820, w: 52, h: 22 };
+  const { grid } = createWorld([sofa]);
+  const ex = explore(grid, DOCK.x, DOCK.y);
+  const route = routeTo(grid, ex, DOCK, nearestIn(grid, ex, 'kitchen'));
+  assert.ok(route && route.length > 0);
+  assert.equal(pathIsLegal([DOCK, ...route], [sofa]), null);
+});
+
+test('lineOfSight is false through a wall and true across open floor', () => {
+  const { grid } = createWorld();
+  assert.equal(lineOfSight(grid, { x: 460, y: 620 }, { x: 460, y: 660 }), false); // guest/conrad wall
+  assert.equal(lineOfSight(grid, { x: 460, y: 660 }, { x: 560, y: 750 }), true);
+});
+
+test('connect leaves visible pairs alone and detours round a blocked pair', () => {
+  const table = { x: 486, y: 692, w: 40, h: 26 };
+  const { grid } = createWorld([table]);
+  const a = { x: 460, y: 705 }, b = { x: 550, y: 705 }, c = { x: 550, y: 750 };
+  const out = connect(grid, [a, b, c]);
+  assert.deepEqual(out[0], a);
+  assert.deepEqual(out.at(-1), c);
+  assert.ok(out.length > 3);
+  assert.equal(pathIsLegal(out, [table]), null);
+  const plain = connect(createWorld().grid, [a, b, c]);
+  assert.deepEqual(plain, [a, b, c]);
+});
+
+test('explore from inside a doorway finds a start cell', () => {
+  const { grid } = createWorld();
+  assert.ok(explore(grid, 435, 700).start >= 0);
+});
+
+test('a robot boxed in by furniture reaches nothing', () => {
+  const box = [
+    { x: 280, y: 810, w: 8, h: 40 }, { x: 312, y: 810, w: 8, h: 40 },
+    { x: 280, y: 810, w: 40, h: 8 }, { x: 280, y: 842, w: 40, h: 8 },
+  ];
+  const { grid } = createWorld(box);
+  const ex = explore(grid, 300, 830);
+  assert.ok(ex.start >= 0);
+  for (let i = 0; i < grid.open.length; i++) {
+    if (!reachable(ex, i)) continue;
+    const p = cellCenter(grid, i);
+    assert.ok(Math.hypot(p.x - 300, p.y - 830) <= 6, `reached (${p.x},${p.y})`);
+  }
+});
+
+test('shadeMask is empty with no furniture', () => {
+  const { grid } = createWorld();
+  const mask = shadeMask(grid, explore(grid, DOCK.x, DOCK.y));
+  assert.equal(mask.reduce((a, b) => a + b, 0), 0);
+});
+
+test('shadeMask covers a sealed room and nothing else', () => {
+  const { grid } = createWorld([DOOR_BLOCK]);
+  const mask = shadeMask(grid, explore(grid, DOCK.x, DOCK.y));
+  const k = ROOMS.findIndex(r => r.id === 'conrad');
+  const r = getRoom('conrad').rect;
+  let inside = 0, shaded = 0;
+  for (let i = 0; i < mask.length; i++) {
+    if (mask[i]) assert.equal(grid.room[i], k, `shaded a ${ROOMS[grid.room[i]]?.id} cell`);
+    const p = cellCenter(grid, i);
+    if (grid.room[i] === k && p.x >= r.x + 4 && p.x <= r.x + r.w - 4 && p.y >= r.y + 4 && p.y <= r.y + r.h - 4) {
+      inside++;
+      if (mask[i]) shaded++;
+    }
+  }
+  assert.ok(shaded >= 0.9 * inside, `${shaded}/${inside}`);
+});
+
+test('building the world, exploring and shading takes under 150 ms', () => {
+  const pieces = [
+    { x: 300, y: 380, w: 52, h: 22 }, { x: 470, y: 540, w: 40, h: 26 }, DOOR_BLOCK,
+    { x: 200, y: 800, w: 26, h: 18 }, { x: 120, y: 980, w: 16, h: 16 }, { x: 500, y: 850, w: 52, h: 22 },
+  ];
+  const t0 = performance.now();
+  const { grid } = createWorld(pieces);
+  shadeMask(grid, explore(grid, DOCK.x, DOCK.y));
+  const ms = performance.now() - t0;
+  assert.ok(ms < 150, `took ${ms.toFixed(0)} ms`);
 });

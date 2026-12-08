@@ -2,7 +2,7 @@
 // there without its body touching a wall or a piece of furniture. Routes, reachability
 // and shading are all worked out on this grid, and only when something changes.
 import { ROOMS, DOORS, ROBOT_R, MAP_BOUNDS, roomAt } from './map.js';
-import { PICKUP_R } from './confetti.js';
+import { PICKUP_R, EDGE } from './confetti.js';
 
 export const CELL = 3;
 const EPS = 1e-9;
@@ -83,7 +83,7 @@ export function cellCenter(grid, i) {
 }
 
 // Every 0.5 units from a to b the robot's centre is free.
-function clearLine(grid, a, b) {
+export function lineOfSight(grid, a, b) {
   const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.5));
   for (let i = 0; i <= n; i++) {
     if (!isFree(a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n, grid.furniture)) return false;
@@ -159,7 +159,7 @@ export function startCell(grid, x, y) {
     }
   }
   cands.sort((a, b) => a[0] - b[0]);
-  for (const [, i, p] of cands) if (clearLine(grid, { x, y }, p)) return i;
+  for (const [, i, p] of cands) if (lineOfSight(grid, { x, y }, p)) return i;
   return -1;
 }
 
@@ -211,4 +211,119 @@ export function pickupCell(grid, ex, piece) {
     }
   }
   return best;
+}
+
+function cellPoint(grid, i) {
+  const p = cellCenter(grid, i);
+  p.roomId = grid.room[i] >= 0 ? ROOMS[grid.room[i]].id : undefined;
+  return p;
+}
+
+// Shortest cell path between two cells (A*), or null if there is none.
+export function findPath(grid, from, to) {
+  if (from < 0 || to < 0) return null;
+  const cols = grid.cols;
+  const tc = to % cols, tr = (to - tc) / cols;
+  const h = i => {
+    const c = i % cols, r = (i - c) / cols;
+    const dx = Math.abs(c - tc), dy = Math.abs(r - tr);
+    return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
+  };
+  const g = new Map([[from, 0]]);
+  const prev = new Map([[from, -1]]);
+  const heap = new Heap();
+  heap.push(h(from), from);
+  while (heap.size) {
+    const [, i] = heap.pop();
+    if (i === to) {
+      const path = [];
+      for (let k = to; k !== -1; k = prev.get(k)) path.push(k);
+      return path.reverse();
+    }
+    const gi = g.get(i);
+    forNeighbors(grid, i, (j, cost) => {
+      const nd = gi + cost;
+      if (nd < (g.get(j) ?? Infinity)) {
+        g.set(j, nd);
+        prev.set(j, i);
+        heap.push(nd + h(j), j);
+      }
+    });
+  }
+  return null;
+}
+
+// Drop the points the robot can drive straight past. Returns the points after pts[0].
+function straighten(grid, pts) {
+  const out = [];
+  let i = 0;
+  while (i < pts.length - 1) {
+    let j = i + 1;
+    while (j + 1 < pts.length && lineOfSight(grid, pts[i], pts[j + 1])) j++;
+    out.push(pts[j]);
+    i = j;
+  }
+  return out;
+}
+
+// The same points, with a detour inserted wherever the robot can't drive straight from one
+// to the next. A point that can't be reached at all is left out.
+export function connect(grid, points) {
+  if (points.length === 0) return [];
+  const out = [points[0]];
+  for (let k = 1; k < points.length; k++) {
+    const last = out[out.length - 1], q = points[k];
+    if (lineOfSight(grid, last, q)) {
+      out.push(q);
+      continue;
+    }
+    const cells = findPath(grid, startCell(grid, last.x, last.y), startCell(grid, q.x, q.y));
+    if (!cells) continue;
+    out.push(...straighten(grid, [last, ...cells.map(i => cellPoint(grid, i)), q]));
+  }
+  return out;
+}
+
+// Waypoints from `from` to the centre of goal cell, along the explored shortest way,
+// straightened. null if the goal can't be reached.
+export function routeTo(grid, ex, from, goal) {
+  if (!reachable(ex, goal)) return null;
+  const cells = [];
+  for (let k = goal; k !== -1; k = ex.prev[k]) cells.push(k);
+  cells.reverse();
+  const end = cellCenter(grid, goal);
+  if (Math.abs(end.x - from.x) < 1e-9 && Math.abs(end.y - from.y) < 1e-9) return [];
+  return straighten(grid, [from, ...cells.map(i => cellPoint(grid, i))]);
+}
+
+// 1 for floor the robot can never get close enough to clean: inside a room (where confetti
+// can land), not under furniture, and out of pickup reach of every reachable cell in that room.
+export function shadeMask(grid, ex) {
+  const { cols, rows, room } = grid;
+  const n = room.length;
+  const covered = new Uint8Array(n);
+  const span = Math.ceil(REACH / CELL);
+  for (let i = 0; i < n; i++) {
+    if (!reachable(ex, i)) continue;
+    const c = i % cols, r = (i - c) / cols;
+    for (let dr = -span; dr <= span; dr++) {
+      for (let dc = -span; dc <= span; dc++) {
+        if ((dr * dr + dc * dc) * CELL * CELL > REACH * REACH) continue;
+        const nc = c + dc, nr = r + dr;
+        if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
+        const j = nr * cols + nc;
+        if (room[j] === room[i]) covered[j] = 1;
+      }
+    }
+  }
+  const mask = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    if (covered[i] || room[i] < 0) continue;
+    const p = cellCenter(grid, i);
+    const { x, y, w, h } = ROOMS[room[i]].rect;
+    if (p.x < x + EDGE || p.x > x + w - EDGE || p.y < y + EDGE || p.y > y + h - EDGE) continue;
+    if (grid.furniture.some(f => rectDistance(p.x, p.y, rectOf(f)) === 0)) continue;
+    mask[i] = 1;
+  }
+  return mask;
 }
