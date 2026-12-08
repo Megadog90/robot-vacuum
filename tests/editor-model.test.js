@@ -157,3 +157,23 @@ test('export pasted into map.js gives back the same map', async () => {
     unlinkSync(tmp);
   }
 });
+
+import { DOOR_HALF } from '../js/map.js';
+
+test('a doorway can never be dragged narrower than the game allows', () => {
+  const m = fresh();
+  moveEdge(m, 'guest', 'top', 580);              // shared guest–hallway wall is now y 580..640
+  const i = doorIndex(m, 'guest', 'hallway');    // door still 565..595
+  resizeDoor(m, i, -1, 500);
+  assert.ok(m.doors[i].half >= MIN_HALF, `half ${m.doors[i].half}`);
+});
+
+test('a doorway narrower than the game allows is reported', () => {
+  const m = fresh();
+  m.doors[doorIndex(m, 'guest', 'hallway')].half = 7.5;
+  assert.ok(problems(m).includes('Doorway Guest–Hallway is too narrow for the robot'), problems(m).join('; '));
+});
+
+test('the editor minimum doorway matches the game\'s', () => {
+  assert.equal(MIN_HALF, DOOR_HALF);
+});

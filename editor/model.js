@@ -3,7 +3,7 @@
 import { ROBOT_R, DOOR_HALF, MAP_BOUNDS } from '../js/map.js';
 
 export const MIN_ROOM = 30;
-export const MIN_HALF = 12;
+export const MIN_HALF = DOOR_HALF; // the game's map tests require every doorway at least this wide
 
 const SAME = 0.5;
 
@@ -116,6 +116,7 @@ export function resizeDoor(map, index, end, along) {
   let moved = Math.round(along);
   if (end > 0) moved = Math.min(s.to, Math.max(fixed + 2 * MIN_HALF, moved));
   else moved = Math.max(s.from, Math.min(fixed - 2 * MIN_HALF, moved));
+  if (Math.abs(moved - fixed) < 2 * MIN_HALF) return; // the wall is too short here: slide the door first
   d.half = Math.abs(moved - fixed) / 2;
   d[k] = (moved + fixed) / 2;
 }
@@ -138,7 +139,9 @@ export function problems(map) {
     const s = sharedSpan(rs, d);
     const c = d[alongKey(d)];
     const ok = s && Math.abs(d[acrossKey(d)] - s.at) < SAME && c - d.half >= s.from - 1e-9 && c + d.half <= s.to + 1e-9;
-    if (!ok) out.push(`Doorway ${roomById(map, d.a)?.name ?? d.a}–${roomById(map, d.b)?.name ?? d.b} is not on a wall they share`);
+    const label = `Doorway ${roomById(map, d.a)?.name ?? d.a}–${roomById(map, d.b)?.name ?? d.b}`;
+    if (!ok) out.push(`${label} is not on a wall they share`);
+    if (d.half < MIN_HALF) out.push(`${label} is too narrow for the robot`);
   }
   const dining = roomById(map, map.dock.roomId);
   if (dining) {
