@@ -68,7 +68,9 @@ function trace(grid, comp) {
   const out = [[sc, sr]];
   let pc = sc, pr = sr, bc = sc - 1, br = sr;
   const startB = [bc, br];
-  for (let guard = 0; guard < comp.length * 4; guard++) {
+  const seen = new Set(); // Jacob's rule can miss on very thin blobs: also stop on any repeat
+  const size = comp.reduce((a, b) => a + b, 0);
+  for (let guard = 0; guard < size * 8 + 8; guard++) {
     const d = DIRS.findIndex(([dc, dr]) => dc === bc - pc && dr === br - pr);
     let found = null;
     for (let k = 1; k <= 8; k++) {
@@ -83,6 +85,9 @@ function trace(grid, comp) {
     if (!found) break; // a single cell
     [pc, pr, bc, br] = found;
     if (pc === sc && pr === sr && bc === startB[0] && br === startB[1]) break;
+    const state = `${pc},${pr},${bc},${br}`;
+    if (seen.has(state)) break;
+    seen.add(state);
     out.push([pc, pr]);
   }
   return out.map(([c, r]) => r * cols + c);

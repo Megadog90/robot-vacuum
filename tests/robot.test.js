@@ -2,20 +2,22 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DOCK, ROOMS, ROBOT_R, getRoom, doorBetween } from '../js/map.js';
 import { sprinkle, countIn } from '../js/confetti.js';
-import { createWorld, explore, reachable } from '../js/grid.js';
-import { createRobot, toggleRoom, pickedOrder, startCleaning, returnToCharge, stepRobot, togglePause, isBusy } from '../js/robot.js';
+import { createWorld, setFurniture, explore, reachable, pickupCell } from '../js/grid.js';
+import { createPiece, pieceRect } from '../js/furniture.js';
+import { roomAt } from '../js/map.js';
+import { createRobot, toggleRoom, pickedOrder, startCleaning, returnToCharge, stepRobot, togglePause, isBusy, pressPlay, canEditFurniture } from '../js/robot.js';
 import { pathIsLegal, seededRand } from './helpers.js';
 
 const DT = 0.05;
 
 // Step the robot until pred(robot, time) is true. Returns the events and every position visited.
-function runUntil(robot, pieces, pred, maxSeconds = 600) {
+function runUntil(robot, pieces, pred, maxSeconds = 600, world = undefined) {
   const events = [];
   const positions = [{ x: robot.x, y: robot.y }];
   let t = 0;
   while (!pred(robot, t)) {
     if (t > maxSeconds) throw new Error(`timed out in state ${robot.state}`);
-    for (const e of stepRobot(robot, pieces, DT)) events.push({ ...e, t });
+    for (const e of stepRobot(robot, pieces, DT, world)) events.push({ ...e, t });
     positions.push({ x: robot.x, y: robot.y });
     t += DT;
   }
@@ -308,4 +310,205 @@ test('Return to charge while paused un-pauses and heads home', () => {
   assert.equal(robot.paused, false);
   runUntil(robot, pieces, docked);
   assert.equal(robot.x, DOCK.x);
+});
+
+// ---- Furniture ----
+const doorChair = () => createPiece('chair', 435, 700); // seals conrad off from the hallway
+const rectsOf = world => world.furniture.map(pieceRect);
+const asksForHelp = events => events.some(e => e.type === 'help');
+
+// Start cleaning conrad in an empty world and pause once it is a few seconds into the room.
+function pausedInConrad(seed, afterSeconds = 3) {
+  const pieces = [];
+  fill(pieces, 'conrad', 40, seed);
+  const world = createWorld();
+  const robot = createRobot();
+  toggleRoom(robot, 'conrad');
+  startCleaning(robot, pieces, world);
+  let since = null;
+  const a = runUntil(robot, pieces, (r, t) => {
+    if (since === null && r.state === 'cleaning') since = t;
+    return since !== null && t - since >= afterSeconds;
+  }, 600, world);
+  togglePause(robot, pieces, world);
+  assert.equal(robot.paused, true);
+  return { pieces, world, robot, positions: a.positions };
+}
+
+test('a picked room behind a blocked door is skipped and badged, the rest is cleaned', () => {
+  const pieces = [];
+  fill(pieces, 'conrad', 40, 70);
+  fill(pieces, 'guest', 40, 71);
+  const world = createWorld([doorChair()]);
+  const robot = createRobot();
+  toggleRoom(robot, 'conrad');
+  toggleRoom(robot, 'guest');
+  startCleaning(robot, pieces, world);
+  const { events, positions } = runUntil(robot, pieces, docked, 600, world);
+  assert.equal(countIn(pieces, 'guest'), 0);
+  assert.equal(countIn(pieces, 'conrad'), 40);
+  assert.ok(robot.blocked.has('conrad'));
+  assert.deepEqual(pickedOrder(robot), ['conrad']);
+  assert.equal(asksForHelp(events), false);
+  assert.equal(pathIsLegal(positions, rectsOf(world)), null);
+});
+
+test('pressing play with only unreachable rooms picked asks for help from the dock', () => {
+  const pieces = [];
+  fill(pieces, 'conrad', 20, 72);
+  const world = createWorld([doorChair()]);
+  const robot = createRobot();
+  toggleRoom(robot, 'conrad');
+  const events = pressPlay(robot, pieces, world);
+  assert.ok(asksForHelp(events));
+  assert.equal(robot.help, true);
+  for (let i = 0; i < 100; i++) assert.deepEqual(stepRobot(robot, pieces, DT, world), []);
+  assert.deepEqual({ x: robot.x, y: robot.y }, { x: DOCK.x, y: DOCK.y });
+});
+
+test('a trapped robot cleans what it can reach, then asks for help', () => {
+  const { pieces, world, robot, positions } = pausedInConrad(73);
+  setFurniture(world, [doorChair()]);
+  const resumed = togglePause(robot, pieces, world);
+  assert.equal(robot.paused, false);
+  const { events, positions: after } = runUntil(robot, pieces, r => r.help, 600, world);
+  assert.ok(asksForHelp([...resumed, ...events]));
+  assert.equal(countIn(pieces, 'conrad'), 0);
+  assert.equal(roomAt(robot.x, robot.y).id, 'conrad');
+  assert.equal(pathIsLegal(after, rectsOf(world)), null);
+  assert.equal(pathIsLegal(positions), null);
+});
+
+test('removing the blocker after help lets play carry on home', () => {
+  const { pieces, world, robot } = pausedInConrad(74);
+  setFurniture(world, [doorChair()]);
+  togglePause(robot, pieces, world);
+  runUntil(robot, pieces, r => r.help, 600, world);
+  assert.ok(canEditFurniture(robot));
+  assert.ok(asksForHelp(pressPlay(robot, pieces, world)), 'still trapped: says it again');
+  setFurniture(world, []);
+  pressPlay(robot, pieces, world);
+  assert.equal(robot.help, false);
+  runUntil(robot, pieces, docked, 600, world);
+  assert.equal(robot.x, DOCK.x);
+});
+
+test('return to charge while trapped asks for help straight away', () => {
+  const { pieces, world, robot } = pausedInConrad(75);
+  setFurniture(world, [doorChair()]);
+  const events = returnToCharge(robot, world);
+  assert.ok(asksForHelp(events));
+  assert.equal(robot.help, true);
+  assert.deepEqual(pickedOrder(robot), ['conrad']); // the job is kept
+});
+
+test('confetti the robot cannot reach is left alone and it still docks', () => {
+  // Two sofas wall off conrad's bottom-right corner.
+  const world = createWorld([createPiece('sofa', 540, 758), { ...createPiece('sofa', 567, 722), turned: true }]);
+  const pieces = [];
+  fill(pieces, 'conrad', 60, 76);
+  for (let k = 0; k < 6; k++) pieces.push({ x: 570 + (k % 2) * 3, y: 754 + Math.floor(k / 2) * 5, roomId: 'conrad', color: '#f00', angle: 0 });
+  const ex = explore(world.grid, DOCK.x, DOCK.y);
+  // anything under a sofa is moved off by the game; leave those out of this test
+  const onFloor = pieces.filter(p => rectsOf(world).every(r => p.x < r.x - 1 || p.x > r.x + r.w + 1 || p.y < r.y - 1 || p.y > r.y + r.h + 1));
+  pieces.length = 0;
+  pieces.push(...onFloor);
+  const stuck = pieces.filter(p => pickupCell(world.grid, ex, p) < 0);
+  assert.ok(stuck.length >= 6);
+  const robot = createRobot();
+  toggleRoom(robot, 'conrad');
+  startCleaning(robot, pieces, world);
+  const { events, positions } = runUntil(robot, pieces, docked, 600, world);
+  assert.deepEqual(new Set(pieces), new Set(stuck));
+  assert.equal(asksForHelp(events), false);
+  assert.equal(pathIsLegal(positions, rectsOf(world)), null);
+});
+
+test('clean with nothing picked goes only to rooms whose confetti it can reach', () => {
+  const pieces = [];
+  fill(pieces, 'conrad', 30, 77);
+  fill(pieces, 'guest', 30, 78);
+  const world = createWorld([doorChair()]);
+  const robot = createRobot();
+  startCleaning(robot, pieces, world);
+  const { events } = runUntil(robot, pieces, docked, 600, world);
+  assert.deepEqual(events.filter(e => e.type === 'roomDone').map(e => e.roomId), ['guest']);
+  assert.equal(countIn(pieces, 'conrad'), 30);
+});
+
+test('clean with nothing picked and only unreachable confetti asks for help', () => {
+  const pieces = [];
+  fill(pieces, 'conrad', 30, 79);
+  const world = createWorld([doorChair()]);
+  const robot = createRobot();
+  assert.ok(asksForHelp(startCleaning(robot, pieces, world)));
+  assert.equal(robot.help, true);
+});
+
+test('resuming with no furniture change keeps the same route', () => {
+  const { pieces, world, robot } = pausedInConrad(80);
+  const before = JSON.parse(JSON.stringify(robot.waypoints));
+  togglePause(robot, pieces, world);
+  assert.deepEqual(JSON.parse(JSON.stringify(robot.waypoints)), before);
+});
+
+test('resuming after a change re-plans without redoing the edge lap', () => {
+  // How long a whole clean of conrad takes, from entering the room.
+  const fresh = pausedInConrad(81, 0);
+  togglePause(fresh.robot, fresh.pieces, fresh.world);
+  const whole = runUntil(fresh.robot, fresh.pieces, docked, 600, fresh.world);
+  const wholeSeconds = whole.events.find(e => e.type === 'roomDone').t;
+
+  const pieces = [];
+  fill(pieces, 'conrad', 40, 81);
+  const world = createWorld();
+  const robot = createRobot();
+  toggleRoom(robot, 'conrad');
+  startCleaning(robot, pieces, world);
+  let lapDoneAt = null;
+  runUntil(robot, pieces, (r, t) => {
+    if (lapDoneAt === null && r.edgeDone.has('conrad')) lapDoneAt = t;
+    return lapDoneAt !== null && t - lapDoneAt >= 2;
+  }, 600, world);
+  togglePause(robot, pieces, world);
+  setFurniture(world, [createPiece('plant', 300, 420)]);
+  togglePause(robot, pieces, world);
+  const rest = runUntil(robot, pieces, docked, 600, world);
+  const restSeconds = rest.events.find(e => e.type === 'roomDone').t;
+  assert.ok(restSeconds < wholeSeconds - 5, `rest ${restSeconds.toFixed(1)} s vs whole ${wholeSeconds.toFixed(1)} s`);
+  assert.equal(countIn(pieces, 'conrad'), 0);
+});
+
+test('a robot boxed in where it stands asks for help without moving', () => {
+  const pieces = [];
+  fill(pieces, 'dining', 20, 82);
+  const world = createWorld();
+  const robot = createRobot();
+  toggleRoom(robot, 'dining');
+  startCleaning(robot, pieces, world);
+  runUntil(robot, pieces, r => r.state === 'cleaning', 600, world);
+  togglePause(robot, pieces, world);
+  robot.x = 300; robot.y = 830; // paused here
+  setFurniture(world, [
+    createPiece('sofa', 300, 808), createPiece('sofa', 300, 852),
+    createPiece('chair', 280, 830), createPiece('chair', 320, 830),
+  ]);
+  const resumed = togglePause(robot, pieces, world);
+  const { events } = runUntil(robot, pieces, r => r.help, 120, world);
+  assert.ok(asksForHelp([...resumed, ...events]));
+  assert.ok(Math.hypot(robot.x - 300, robot.y - 830) <= 4);
+});
+
+test('furniture can be edited only when docked, paused or asking for help', () => {
+  const pieces = [];
+  fill(pieces, 'guest', 10, 83);
+  const robot = createRobot();
+  assert.equal(canEditFurniture(robot), true);
+  toggleRoom(robot, 'guest');
+  startCleaning(robot, pieces);
+  assert.equal(canEditFurniture(robot), false);
+  togglePause(robot);
+  assert.equal(canEditFurniture(robot), true);
+  togglePause(robot);
+  assert.equal(canEditFurniture(robot), false);
 });

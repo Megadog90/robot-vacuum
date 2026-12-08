@@ -21,6 +21,8 @@ export function createRobot() {
     edgeDone: new Set(), // rooms whose edge lap is done, this run
     planWorld: null,
     planVersion: -1,
+    help: false, // stuck: "No route to destination. Please help"
+    blocked: new Set(), // picked rooms it could not get to when it last planned
   };
 }
 
@@ -39,9 +41,67 @@ export function isBusy(robot) {
   return robot.state !== 'docked';
 }
 
-// Pause or resume. Only means something while the robot is out.
-export function togglePause(robot) {
-  robot.paused = isBusy(robot) ? !robot.paused : false;
+// Furniture may only move while the robot is still.
+export function canEditFurniture(robot) {
+  return robot.state === 'docked' || robot.paused || robot.help;
+}
+
+// Pause or resume. Only means something while the robot is out. Resuming after the
+// furniture changed works out a new way from where it is.
+export function togglePause(robot, pieces = [], world = defaultWorld()) {
+  const events = [];
+  if (!isBusy(robot) || robot.help) {
+    robot.paused = false;
+    return events;
+  }
+  robot.paused = !robot.paused;
+  if (!robot.paused && (robot.planWorld !== world || robot.planVersion !== world.version)) {
+    replan(robot, pieces, world, events);
+  }
+  return events;
+}
+
+function replan(robot, pieces, world, events) {
+  switch (robot.state) {
+    case 'traveling':
+      robot.queue.unshift(robot.current);
+      robot.current = null;
+      nextLeg(robot, world, events, false);
+      return;
+    case 'cleaning':
+      planRoom(robot, world);
+      return;
+    case 'tidying':
+      robot.waypoints = [];
+      planned(robot, world);
+      return;
+    case 'returning':
+      planReturn(robot, world, events);
+      return;
+  }
+}
+
+// ▶: start, pause, resume, or (when stuck) try again.
+export function pressPlay(robot, pieces, world = defaultWorld()) {
+  if (robot.help) {
+    robot.help = false;
+    if (robot.state === 'docked') return startCleaning(robot, pieces, world);
+    const events = [];
+    nextLeg(robot, world, events, false);
+    return events;
+  }
+  if (isBusy(robot)) return togglePause(robot, pieces, world);
+  return startCleaning(robot, pieces, world);
+}
+
+// Stop and say "No route to destination. Please help". The job is kept.
+function enterHelp(robot, events) {
+  if (robot.current) robot.queue.unshift(robot.current);
+  robot.current = null;
+  robot.help = true;
+  robot.paused = false;
+  robot.waypoints = [];
+  events.push({ type: 'help' });
 }
 
 // Pick or un-pick a room. The room being cleaned right now is always finished.
@@ -59,37 +119,53 @@ export function pickedOrder(robot) {
 export function startCleaning(robot, pieces, world = defaultWorld()) {
   const events = [];
   if (robot.state !== 'docked' && robot.state !== 'returning') return events;
+  robot.help = false;
   if (robot.queue.length === 0) {
-    robot.queue = ROOMS.filter(r => countIn(pieces, r.id) > 0).map(r => r.id);
+    if (pieces.length === 0) return events;
+    // Only rooms with confetti it can actually get to.
+    const ex = explore(world.grid, robot.x, robot.y);
+    const ok = new Set();
+    for (const p of pieces) if (!ok.has(p.roomId) && pickupCell(world.grid, ex, p) >= 0) ok.add(p.roomId);
+    robot.queue = ROOMS.filter(r => ok.has(r.id)).map(r => r.id);
+    if (robot.queue.length === 0) {
+      enterHelp(robot, events);
+      return events;
+    }
   }
-  if (robot.queue.length === 0) return events;
   if (robot.state === 'docked' || !robot.cleaned) {
     robot.cleaned = new Uint8Array(world.grid.open.length);
     robot.edgeDone = new Set();
   }
   robot.collected = 0;
-  goToNextRoom(robot, world, events);
+  nextLeg(robot, world, events, robot.state === 'docked');
   return events;
 }
 
 // Stop and drive back to the dock. The picked rooms are kept, so ▶ carries on with them.
 export function returnToCharge(robot, world = defaultWorld()) {
   const events = [];
-  if (robot.state === 'docked') return events;
+  if (robot.state === 'docked') {
+    robot.help = false;
+    return events;
+  }
   robot.paused = false;
+  robot.help = false;
   if (robot.current) robot.queue.unshift(robot.current);
   robot.current = null;
-  planReturn(robot, world);
+  planReturn(robot, world, events);
   return events;
 }
 
-function planReturn(robot, world) {
-  const { grid } = world;
-  const ex = explore(grid, robot.x, robot.y);
-  const route = routeTo(grid, ex, robot, startCell(grid, DOCK.x, DOCK.y)) ?? [];
+// Head for the dock, or ask for help if there is no way there.
+function planReturn(robot, world, events, ex = explore(world.grid, robot.x, robot.y)) {
+  const route = routeTo(world.grid, ex, robot, startCell(world.grid, DOCK.x, DOCK.y));
+  planned(robot, world);
+  if (!route) {
+    enterHelp(robot, events);
+    return;
+  }
   robot.waypoints = [...route, { x: DOCK.x, y: DOCK.y, roomId: DOCK.roomId }];
   robot.state = 'returning';
-  planned(robot, world);
 }
 
 // The reachable cell of a room with the shortest drive, or -1.
@@ -102,21 +178,34 @@ function nearestCellIn(grid, ex, roomId) {
   return best;
 }
 
-function goToNextRoom(robot, world, events) {
-  if (robot.queue.length === 0) {
-    planReturn(robot, world);
-    return;
-  }
-  robot.current = robot.queue.shift();
-  planTravel(robot, world);
-}
-
-function planTravel(robot, world) {
+// Go to the first picked room it can get to. Rooms it can't are kept (and badged ⛔).
+// Nothing left to reach: home, or, if it was only just setting off or can't get home,
+// ask for help.
+function nextLeg(robot, world, events, starting) {
   const { grid } = world;
   const ex = explore(grid, robot.x, robot.y);
-  robot.waypoints = routeTo(grid, ex, robot, nearestCellIn(grid, ex, robot.current)) ?? [];
-  robot.state = 'traveling';
-  planned(robot, world);
+  robot.blocked = new Set();
+  for (let i = 0; i < robot.queue.length; i++) {
+    const id = robot.queue[i];
+    const goal = nearestCellIn(grid, ex, id);
+    if (goal < 0) {
+      robot.blocked.add(id);
+      continue;
+    }
+    for (const rest of robot.queue.slice(i + 1)) if (nearestCellIn(grid, ex, rest) < 0) robot.blocked.add(rest);
+    robot.queue.splice(i, 1);
+    robot.current = id;
+    robot.waypoints = routeTo(grid, ex, robot, goal) ?? [];
+    robot.state = 'traveling';
+    planned(robot, world);
+    return;
+  }
+  if (starting) {
+    planned(robot, world);
+    enterHelp(robot, events);
+    return;
+  }
+  planReturn(robot, world, events, ex);
 }
 
 // Edge lap (unless done already this run), then lanes over the floor not yet cleaned.
@@ -164,7 +253,7 @@ function arrive(robot, pieces, events, world) {
       if (planTidy(robot, pieces, world)) return;
       events.push({ type: 'roomDone', roomId: robot.current });
       robot.current = null;
-      goToNextRoom(robot, world, events);
+      nextLeg(robot, world, events, false);
       return;
     case 'returning':
       robot.state = 'docked';
@@ -204,7 +293,7 @@ function pickUp(robot, pieces, events) {
 // Advance the robot by dt seconds. Returns the events that happened.
 export function stepRobot(robot, pieces, dt, world = defaultWorld()) {
   const events = [];
-  if (robot.state === 'docked' || robot.paused) return events;
+  if (robot.state === 'docked' || robot.paused || robot.help) return events;
   let budget = SPEED * dt;
   for (let guard = 0; guard < 50; guard++) {
     if (robot.waypoints.length === 0) {
