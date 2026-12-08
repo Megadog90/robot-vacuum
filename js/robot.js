@@ -40,9 +40,10 @@ export function startCleaning(robot, pieces) {
   goToNextRoom(robot);
 }
 
+// Stop and drive back to the dock. The picked rooms are kept, so ▶ carries on with them.
 export function returnToCharge(robot) {
   if (robot.state === 'docked') return;
-  robot.queue = [];
+  if (robot.current) robot.queue.unshift(robot.current);
   robot.current = null;
   robot.waypoints = [
     ...travelPath(robot, robot.roomId, DOCK.roomId),

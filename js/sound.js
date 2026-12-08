@@ -10,7 +10,7 @@ export function unlockAudio() {
     if (!AC) return;
     ac = new AC();
   }
-  if (ac.state === 'suspended') ac.resume();
+  if (ac.state !== 'running') ac.resume(); // iOS uses 'interrupted' after backgrounding
 }
 
 function tone(freq, start, length, volume, type = 'sine') {

@@ -144,9 +144,8 @@ test('Return to charge mid-room, then Clean again, still finishes the room', () 
   const a = runUntil(robot, pieces, (r, t) => t >= 10);
   returnToCharge(robot);
   assert.equal(robot.state, 'returning');
-  assert.deepEqual(pickedOrder(robot), []);
+  assert.deepEqual(pickedOrder(robot), ['master']); // the job is kept, badges stay
   const b = runUntil(robot, pieces, (r, t) => t >= 3);
-  toggleRoom(robot, 'master');
   startCleaning(robot, pieces);
   const c = runUntil(robot, pieces, docked);
   assert.equal(countIn(pieces, 'master'), 0);
@@ -201,4 +200,25 @@ test('picking a room during a run adds it to the end', () => {
   assert.deepEqual(done, ['conrad', 'office']);
   assert.equal(countIn(pieces, 'office'), 0);
   assertNoWallCrossing([...a.positions, ...b.positions]);
+});
+
+test('after Return to charge, Clean resumes the picked rooms and leaves unpicked mess alone', () => {
+  const pieces = [];
+  fill(pieces, 'conrad', 40, 40);
+  fill(pieces, 'guest', 40, 41);
+  fill(pieces, 'playroom', 40, 42);
+  const robot = createRobot();
+  toggleRoom(robot, 'conrad');
+  toggleRoom(robot, 'guest');
+  startCleaning(robot, pieces);
+  runUntil(robot, pieces, (r, t) => t >= 8);
+  returnToCharge(robot);
+  runUntil(robot, pieces, docked);
+  assert.deepEqual(pickedOrder(robot), ['conrad', 'guest']);
+  startCleaning(robot, pieces);
+  runUntil(robot, pieces, docked);
+  assert.equal(countIn(pieces, 'conrad'), 0);
+  assert.equal(countIn(pieces, 'guest'), 0);
+  assert.equal(countIn(pieces, 'playroom'), 40);
+  assert.deepEqual(pickedOrder(robot), []);
 });

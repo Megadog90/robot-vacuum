@@ -33,12 +33,13 @@ test('sprinkling near a wall keeps pieces 2 units inside the room', () => {
   }
 });
 
-test('sprinkling stops at MAX_CONFETTI', () => {
-  const pieces = Array.from({ length: MAX_CONFETTI - 2 }, () => ({ x: 500, y: 570, roomId: 'conrad', color: '#f00', angle: 0 }));
+test('sprinkling at MAX_CONFETTI still works, dropping the oldest pieces', () => {
+  const pieces = Array.from({ length: MAX_CONFETTI }, (_, i) => ({ x: 100, y: 800, roomId: 'kitchen', color: '#f00', angle: 0, old: i }));
   const added = sprinkle(pieces, 500, 570, seededRand(3));
-  assert.ok(added <= 2);
+  assert.ok(added > 0);
   assert.equal(pieces.length, MAX_CONFETTI);
-  assert.equal(sprinkle(pieces, 500, 570, seededRand(4)), 0);
+  assert.equal(countIn(pieces, 'conrad'), added);
+  assert.equal(pieces[0].old, added); // the oldest ones went
 });
 
 test('collect removes exactly the pieces within reach', () => {

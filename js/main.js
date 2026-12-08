@@ -138,6 +138,7 @@ let last = performance.now();
 let time = 0;
 
 function frame(now) {
+  requestAnimationFrame(frame); // first, so one bad frame can never freeze the game
   // Catch up in small steps so a slow frame rate doesn't slow the robot down.
   const dt = Math.min(0.25, (now - last) / 1000);
   last = now;
@@ -162,6 +163,5 @@ function frame(now) {
     robot, heading, pieces, trail, celebrate, time,
     order: pickedOrder(robot),
   });
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

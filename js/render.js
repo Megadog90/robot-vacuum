@@ -101,9 +101,7 @@ function drawBadges(ctx, order, current) {
 function drawDock(ctx, charging, time) {
   const x = DOCK.x, y = getRoom(DOCK.roomId).rect.y;
   ctx.fillStyle = '#1fb46b';
-  ctx.beginPath();
-  ctx.roundRect(x - 13, y + 1, 26, 7, 3);
-  ctx.fill();
+  ctx.fillRect(x - 13, y + 1, 26, 7);
   if (charging) {
     ctx.globalAlpha = 0.25 + 0.2 * Math.sin(time * 3);
     ctx.beginPath();

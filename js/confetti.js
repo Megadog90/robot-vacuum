@@ -12,7 +12,7 @@ const EDGE = 2;
 // house are skipped; the rest are kept EDGE units inside their room.
 export function sprinkle(pieces, x, y, rand = Math.random) {
   let added = 0;
-  for (let i = 0; i < PER_SPRINKLE && pieces.length < MAX_CONFETTI; i++) {
+  for (let i = 0; i < PER_SPRINKLE; i++) {
     const a = rand() * Math.PI * 2;
     const d = Math.sqrt(rand()) * SPREAD;
     const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d;
@@ -28,6 +28,8 @@ export function sprinkle(pieces, x, y, rand = Math.random) {
     });
     added++;
   }
+  // At the cap, the oldest pieces make room so sprinkling never stops working.
+  if (pieces.length > MAX_CONFETTI) pieces.splice(0, pieces.length - MAX_CONFETTI);
   return added;
 }
 

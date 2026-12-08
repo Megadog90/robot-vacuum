@@ -1,0 +1,28 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const src = f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+
+test('drawing avoids canvas features older iPads (iOS 15) lack', () => {
+  assert.ok(!/\.roundRect\(/.test(src('js/render.js')), 'roundRect needs Safari 16');
+});
+
+test('the game loop schedules the next frame before drawing, so one error cannot freeze it', () => {
+  const body = src('js/main.js').split('function frame(now) {')[1];
+  assert.ok(body.indexOf('requestAnimationFrame(frame)') < body.indexOf('drawFrame('));
+});
+
+test('the offline cache bypasses the browser HTTP cache when installing a new version', () => {
+  assert.match(src('sw.js'), /cache: 'reload'/);
+});
+
+test('sound wakes back up after iOS interrupts it', async () => {
+  let resumed = 0;
+  globalThis.window = {
+    AudioContext: class { constructor() { this.state = 'interrupted'; } resume() { resumed++; } },
+  };
+  const { unlockAudio } = await import('../js/sound.js');
+  unlockAudio();
+  assert.equal(resumed, 1);
+});
