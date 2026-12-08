@@ -295,19 +295,22 @@ export function routeTo(grid, ex, from, goal) {
   return straighten(grid, [from, ...cells.map(i => cellPoint(grid, i))]);
 }
 
-// 1 for floor the robot can never get close enough to clean: inside a room (where confetti
-// can land), not under furniture, and out of pickup reach of every reachable cell in that room.
+// 1 for floor the robot can never get close enough to clean: any spot in the cell where
+// confetti can sit (inside the room by EDGE, off furniture) that no reachable cell of the
+// same room is within pickup reach of.
 export function shadeMask(grid, ex) {
   const { cols, rows, room } = grid;
   const n = room.length;
+  // Cells every point of which is in reach of some reachable cell (the quick, sure case).
+  const sure = REACH - CELL * Math.SQRT1_2;
   const covered = new Uint8Array(n);
-  const span = Math.ceil(REACH / CELL);
+  const span = Math.ceil(sure / CELL);
   for (let i = 0; i < n; i++) {
     if (!reachable(ex, i)) continue;
     const c = i % cols, r = (i - c) / cols;
     for (let dr = -span; dr <= span; dr++) {
       for (let dc = -span; dc <= span; dc++) {
-        if ((dr * dr + dc * dc) * CELL * CELL > REACH * REACH) continue;
+        if ((dr * dr + dc * dc) * CELL * CELL > sure * sure) continue;
         const nc = c + dc, nr = r + dr;
         if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
         const j = nr * cols + nc;
@@ -315,14 +318,27 @@ export function shadeMask(grid, ex) {
       }
     }
   }
+  const rects = grid.furniture.map(pieceRect);
   const mask = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     if (covered[i] || room[i] < 0) continue;
     const p = cellCenter(grid, i);
     const { x, y, w, h } = ROOMS[room[i]].rect;
-    if (p.x < x + EDGE || p.x > x + w - EDGE || p.y < y + EDGE || p.y > y + h - EDGE) continue;
-    if (grid.furniture.some(f => rectDistance(p.x, p.y, pieceRect(f)) === 0)) continue;
-    mask[i] = 1;
+    const x0 = x + EDGE, x1 = x + w - EDGE, y0 = y + EDGE, y1 = y + h - EDGE;
+    // Does the cell's square reach the area confetti can land on at all?
+    if (p.x + CELL / 2 < x0 || p.x - CELL / 2 > x1 || p.y + CELL / 2 < y0 || p.y - CELL / 2 > y1) continue;
+    // Sample the square (3 × 3), clamped to that area; skip spots on furniture.
+    for (let a = -1; a <= 1 && !mask[i]; a++) {
+      for (let b = -1; b <= 1; b++) {
+        const sx = Math.min(x1, Math.max(x0, p.x + (a * CELL) / 2));
+        const sy = Math.min(y1, Math.max(y0, p.y + (b * CELL) / 2));
+        if (rects.some(r => rectDistance(sx, sy, r) <= 1)) continue;
+        if (pickupCell(grid, ex, { x: sx, y: sy, roomId: ROOMS[room[i]].id }) < 0) {
+          mask[i] = 1;
+          break;
+        }
+      }
+    }
   }
   return mask;
 }

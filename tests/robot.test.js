@@ -512,3 +512,25 @@ test('furniture can be edited only when docked, paused or asking for help', () =
   togglePause(robot);
   assert.equal(canEditFurniture(robot), false);
 });
+
+test('a room the robot was trapped inside is finished once the way is opened', () => {
+  const world = createWorld([]);
+  const robot = createRobot();
+  const pieces = [];
+  fill(pieces, 'kitchen', 60, 90);
+  toggleRoom(robot, 'kitchen');
+  pressPlay(robot, pieces, world);
+  runUntil(robot, pieces, r => r.state === 'cleaning' && r.y < 790, 600, world);
+  pressPlay(robot, pieces, world); // pause
+  // A barrier across the kitchen below the robot: it can't reach the rest, or the door.
+  const barrier = [createPiece('sofa', 124, robot.y + 30), createPiece('chair', 162, robot.y + 30)];
+  setFurniture(world, barrier);
+  pressPlay(robot, pieces, world); // resume
+  runUntil(robot, pieces, r => r.help, 600, world);
+  assert.ok(countIn(pieces, 'kitchen') > 0, 'some kitchen floor was behind the barrier');
+  assert.deepEqual(pickedOrder(robot), ['kitchen'], 'the kitchen keeps its badge');
+  setFurniture(world, []);
+  pressPlay(robot, pieces, world);
+  runUntil(robot, pieces, docked, 600, world);
+  assert.equal(countIn(pieces, 'kitchen'), 0);
+});

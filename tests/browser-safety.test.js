@@ -32,3 +32,9 @@ test('speaking for help is safe where speech is missing', async () => {
   const { speakHelp } = await import('../js/sound.js');
   assert.doesNotThrow(() => speakHelp());
 });
+
+test('furniture is never dropped or turned while the robot is moving', () => {
+  const body = src('js/main.js').split('function endDrag(e) {')[1];
+  const gate = body.indexOf('canEditFurniture(robot)');
+  assert.ok(gate >= 0 && gate < body.indexOf('commitFurniture('), 'endDrag must check canEditFurniture before changing furniture');
+});

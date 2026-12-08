@@ -158,6 +158,16 @@ function endDrag(e) {
   drag = null;
   held = null;
   if (e.type === 'pointercancel') return;
+  // The robot may have set off while the piece was held (another finger on ▶).
+  if (!canEditFurniture(robot)) {
+    if (d.moved) {
+      playBoop();
+      if (d.origin === 'floor') glide = { piece: { ...d.piece }, from: { x: d.piece.x, y: d.piece.y }, to: d.from, t: time };
+    } else {
+      pulsePlay();
+    }
+    return;
+  }
   if (d.origin === 'floor' && !d.moved) {
     // A tap turns the piece.
     const t = turned(world.furniture.find(f => f.id === d.piece.id));

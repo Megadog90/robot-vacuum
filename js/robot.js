@@ -23,6 +23,7 @@ export function createRobot() {
     planVersion: -1,
     help: false, // stuck: "No route to destination. Please help"
     blocked: new Set(), // picked rooms it could not get to when it last planned
+    unfinished: null, // the room just finished with confetti left out of reach
   };
 }
 
@@ -97,6 +98,8 @@ export function pressPlay(robot, pieces, world = defaultWorld()) {
 // Stop and say "No route to destination. Please help". The job is kept.
 function enterHelp(robot, events) {
   if (robot.current) robot.queue.unshift(robot.current);
+  if (robot.unfinished && !robot.queue.includes(robot.unfinished)) robot.queue.unshift(robot.unfinished);
+  robot.unfinished = null;
   robot.current = null;
   robot.help = true;
   robot.paused = false;
@@ -252,8 +255,12 @@ function arrive(robot, pieces, events, world) {
     case 'tidying':
       if (planTidy(robot, pieces, world)) return;
       events.push({ type: 'roomDone', roomId: robot.current });
+      // Confetti it couldn't reach: if it turns out to be trapped, this room is kept
+      // picked so ▶ finishes it once a way is opened.
+      robot.unfinished = countIn(pieces, robot.current) > 0 ? robot.current : null;
       robot.current = null;
       nextLeg(robot, world, events, false);
+      robot.unfinished = null;
       return;
     case 'returning':
       robot.state = 'docked';

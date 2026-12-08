@@ -4,7 +4,7 @@ import { ROOMS, DOCK, getRoom } from '../js/map.js';
 import { sprinkle } from '../js/confetti.js';
 import { isFree, createWorld, setFurniture, explore, reachable, pickupCell, cellCenter, cellOf, lineOfSight, connect, routeTo, shadeMask } from '../js/grid.js';
 import { seededRand, pathIsLegal } from './helpers.js';
-import { createPiece, pieceRect } from '../js/furniture.js';
+import { createPiece, pieceRect, canPlace, slideOff } from '../js/furniture.js';
 
 // A rect covering the conrad–hallway doorway (door at 435,700).
 const DOOR_BLOCK = createPiece('chair', 435, 700);
@@ -189,4 +189,48 @@ test('building the world, exploring and shading takes under 150 ms', () => {
   shadeMask(grid, explore(grid, DOCK.x, DOCK.y));
   const ms = performance.now() - t0;
   assert.ok(ms < 150, `took ${ms.toFixed(0)} ms`);
+});
+
+test('confetti squeezed between furniture and a wall is shaded', () => {
+  const plant = createPiece('plant', 470, 901); // 6 units from the playroom's bottom wall
+  const pieces = [{ x: 470, y: 905, roomId: 'playroom' }];
+  slideOff(pieces, [plant]);
+  assert.ok(pieces[0].y > 909, 'slid into the gap behind the plant');
+  const { grid } = createWorld([plant]);
+  const ex = explore(grid, DOCK.x, DOCK.y);
+  const mask = shadeMask(grid, ex);
+  for (const p of pieces) {
+    assert.equal(pickupCell(grid, ex, p), -1);
+    assert.equal(mask[cellOf(grid, p.x, p.y)], 1, `(${p.x},${p.y}) unreachable but not shaded`);
+  }
+});
+
+test('every piece of confetti the robot cannot reach lies on shaded floor', () => {
+  const kinds = ['sofa', 'table', 'chair', 'toybox', 'plant'];
+  let unreachable = 0;
+  for (let seed = 1; seed <= 25; seed++) {
+    const rand = seededRand(seed * 31);
+    const furniture = [];
+    for (let tries = 0; furniture.length < 8 && tries < 200; tries++) {
+      const room = ROOMS[Math.floor(rand() * ROOMS.length)].rect;
+      const p = createPiece(kinds[Math.floor(rand() * kinds.length)], room.x + rand() * room.w, room.y + rand() * room.h);
+      if (rand() < 0.5) p.turned = true;
+      if (canPlace(p, furniture, DOCK) === null) furniture.push(p);
+    }
+    const pieces = [];
+    for (let i = 0; i < 150; i++) {
+      const room = ROOMS[Math.floor(rand() * ROOMS.length)].rect;
+      sprinkle(pieces, room.x + rand() * room.w, room.y + rand() * room.h, rand);
+    }
+    slideOff(pieces, furniture);
+    const { grid } = createWorld(furniture);
+    const ex = explore(grid, DOCK.x, DOCK.y);
+    const mask = shadeMask(grid, ex);
+    for (const p of pieces) {
+      if (pickupCell(grid, ex, p) >= 0) continue;
+      unreachable++;
+      assert.equal(mask[cellOf(grid, p.x, p.y)], 1, `seed ${seed}: ${p.roomId} (${p.x.toFixed(1)},${p.y.toFixed(1)}) unreachable but not shaded`);
+    }
+  }
+  assert.ok(unreachable > 0, 'the layouts should leave some confetti out of reach');
 });
