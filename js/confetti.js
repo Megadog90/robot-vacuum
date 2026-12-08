@@ -31,13 +31,14 @@ export function sprinkle(pieces, x, y, rand = Math.random) {
   return added;
 }
 
-// Remove every piece within r of (x, y). Returns how many were picked up.
-export function collect(pieces, x, y, r = PICKUP_R) {
+// Remove every piece within r of (x, y), only from roomId when given (so the robot
+// never sucks confetti through a wall). Returns how many were picked up.
+export function collect(pieces, x, y, r = PICKUP_R, roomId = null) {
   const r2 = r * r;
   let kept = 0;
   for (const p of pieces) {
     const dx = p.x - x, dy = p.y - y;
-    if (dx * dx + dy * dy > r2) pieces[kept++] = p;
+    if (dx * dx + dy * dy > r2 || (roomId && p.roomId !== roomId)) pieces[kept++] = p;
   }
   const removed = pieces.length - kept;
   pieces.length = kept;

@@ -56,3 +56,10 @@ test('countIn and nearestIn look only at one room', () => {
   assert.equal(nearestIn(pieces, 'conrad', 455, 525), pieces[1]);
   assert.equal(nearestIn(pieces, 'office', 455, 525), null);
 });
+
+test('collect with a room only picks up pieces in that room, never through a wall', () => {
+  const mk = (x, y, roomId) => ({ x, y, roomId, color: '#f00', angle: 0 });
+  const pieces = [mk(500, 636, 'conrad'), mk(500, 642, 'guest')];
+  assert.equal(collect(pieces, 500, 631, PICKUP_R, 'conrad'), 1);
+  assert.deepEqual(pieces.map(p => p.roomId), ['guest']);
+});
