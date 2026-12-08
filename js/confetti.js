@@ -6,7 +6,7 @@ export const PICKUP_R = 12;
 const COLORS = ['#ff4d6d', '#ffb703', '#3a86ff', '#8338ec', '#06d6a0', '#fb5607', '#ff006e'];
 const PER_SPRINKLE = 6;
 const SPREAD = 14;
-const EDGE = 2;
+const EDGE = 4;
 
 // Drop a small handful of confetti around (x, y). Pieces that would land outside the
 // house are skipped; the rest are kept EDGE units inside their room.

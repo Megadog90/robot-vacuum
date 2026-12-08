@@ -1,0 +1,214 @@
+// The house as a grid of small squares. A square is "open" if the robot's centre can sit
+// there without its body touching a wall or a piece of furniture. Routes, reachability
+// and shading are all worked out on this grid, and only when something changes.
+import { ROOMS, DOORS, ROBOT_R, MAP_BOUNDS, roomAt } from './map.js';
+import { PICKUP_R } from './confetti.js';
+
+export const CELL = 3;
+const EPS = 1e-9;
+const REACH = PICKUP_R - 0.5; // a cell centre this close to a piece is close enough to suck it up
+
+function rectOf(f) {
+  return f; // furniture items are plain rects until the furniture module arrives
+}
+
+// Distance from a point to a rect; 0 inside it.
+export function rectDistance(x, y, r) {
+  const dx = Math.max(r.x - x, 0, x - (r.x + r.w));
+  const dy = Math.max(r.y - y, 0, y - (r.y + r.h));
+  return Math.hypot(dx, dy);
+}
+
+// Can the robot's centre be at (x, y)? Inside a room (kept ROBOT_R from its walls) or in
+// a doorway, and never closer than ROBOT_R to furniture.
+export function isFree(x, y, furniture = []) {
+  let ok = false;
+  for (const r of ROOMS) {
+    const { x: rx, y: ry, w, h } = r.rect;
+    if (x >= rx + ROBOT_R - EPS && x <= rx + w - ROBOT_R + EPS && y >= ry + ROBOT_R - EPS && y <= ry + h - ROBOT_R + EPS) {
+      ok = true;
+      break;
+    }
+  }
+  if (!ok) {
+    for (const d of DOORS) {
+      const along = d.wall === 'v' ? y - d.y : x - d.x;
+      const across = d.wall === 'v' ? x - d.x : y - d.y;
+      if (Math.abs(along) <= d.half - ROBOT_R + EPS && Math.abs(across) <= ROBOT_R + EPS) {
+        ok = true;
+        break;
+      }
+    }
+  }
+  if (!ok) return false;
+  for (const f of furniture) {
+    if (rectDistance(x, y, rectOf(f)) < ROBOT_R - EPS) return false;
+  }
+  return true;
+}
+
+function buildGrid(furniture) {
+  const cols = Math.ceil(MAP_BOUNDS.w / CELL), rows = Math.ceil(MAP_BOUNDS.h / CELL);
+  const open = new Uint8Array(cols * rows);
+  const room = new Int8Array(cols * rows).fill(-1);
+  const grid = { cols, rows, open, room, furniture };
+  for (let i = 0; i < open.length; i++) {
+    const { x, y } = cellCenter(grid, i);
+    const r = roomAt(x, y);
+    if (r) room[i] = ROOMS.indexOf(r);
+    if (r && isFree(x, y, furniture)) open[i] = 1;
+  }
+  return grid;
+}
+
+export function createWorld(furniture = []) {
+  return { furniture, grid: buildGrid(furniture), version: 0 };
+}
+
+export function setFurniture(world, furniture) {
+  world.furniture = furniture;
+  world.grid = buildGrid(furniture);
+  world.version++;
+}
+
+export function cellOf(grid, x, y) {
+  const c = Math.floor((x - MAP_BOUNDS.x) / CELL), r = Math.floor((y - MAP_BOUNDS.y) / CELL);
+  if (c < 0 || r < 0 || c >= grid.cols || r >= grid.rows) return -1;
+  return r * grid.cols + c;
+}
+
+export function cellCenter(grid, i) {
+  const c = i % grid.cols, r = (i - c) / grid.cols;
+  return { x: MAP_BOUNDS.x + (c + 0.5) * CELL, y: MAP_BOUNDS.y + (r + 0.5) * CELL };
+}
+
+// Every 0.5 units from a to b the robot's centre is free.
+function clearLine(grid, a, b) {
+  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.5));
+  for (let i = 0; i <= n; i++) {
+    if (!isFree(a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n, grid.furniture)) return false;
+  }
+  return true;
+}
+
+// Calls fn(next, cost) for each cell the robot can step to from i: 8 directions, but a
+// diagonal step only when both squares beside it are open, so it never clips a corner.
+export function forNeighbors(grid, i, fn) {
+  const { cols, rows, open } = grid;
+  const c = i % cols, r = (i - c) / cols;
+  for (let dr = -1; dr <= 1; dr++) {
+    for (let dc = -1; dc <= 1; dc++) {
+      if (!dr && !dc) continue;
+      const nc = c + dc, nr = r + dr;
+      if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
+      const j = nr * cols + nc;
+      if (!open[j]) continue;
+      if (dr && dc && (!open[r * cols + nc] || !open[nr * cols + c])) continue;
+      fn(j, dr && dc ? Math.SQRT2 : 1);
+    }
+  }
+}
+
+// A tiny binary min-heap of [priority, value].
+export class Heap {
+  constructor() { this.a = []; }
+  get size() { return this.a.length; }
+  push(p, v) {
+    const a = this.a;
+    a.push([p, v]);
+    let i = a.length - 1;
+    while (i > 0) {
+      const j = (i - 1) >> 1;
+      if (a[j][0] <= a[i][0]) break;
+      [a[i], a[j]] = [a[j], a[i]];
+      i = j;
+    }
+  }
+  pop() {
+    const a = this.a;
+    const top = a[0];
+    const last = a.pop();
+    if (a.length) {
+      a[0] = last;
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1;
+        let m = i;
+        if (l < a.length && a[l][0] < a[m][0]) m = l;
+        if (r < a.length && a[r][0] < a[m][0]) m = r;
+        if (m === i) break;
+        [a[i], a[m]] = [a[m], a[i]];
+        i = m;
+      }
+    }
+    return top;
+  }
+}
+
+// The open cell nearest (x, y), within 2 cells, that the robot can drive to in a straight line.
+export function startCell(grid, x, y) {
+  const c0 = Math.floor((x - MAP_BOUNDS.x) / CELL), r0 = Math.floor((y - MAP_BOUNDS.y) / CELL);
+  const cands = [];
+  for (let r = r0 - 2; r <= r0 + 2; r++) {
+    for (let c = c0 - 2; c <= c0 + 2; c++) {
+      if (c < 0 || r < 0 || c >= grid.cols || r >= grid.rows) continue;
+      const i = r * grid.cols + c;
+      if (!grid.open[i]) continue;
+      const p = cellCenter(grid, i);
+      cands.push([Math.hypot(p.x - x, p.y - y), i, p]);
+    }
+  }
+  cands.sort((a, b) => a[0] - b[0]);
+  for (const [, i, p] of cands) if (clearLine(grid, { x, y }, p)) return i;
+  return -1;
+}
+
+// How far every cell is from the robot at (x, y) (Infinity = can't get there), and the
+// way back from each one.
+export function explore(grid, x, y) {
+  const n = grid.open.length;
+  const dist = new Float64Array(n).fill(Infinity);
+  const prev = new Int32Array(n).fill(-1);
+  const start = startCell(grid, x, y);
+  if (start < 0) return { start, dist, prev };
+  dist[start] = 0;
+  const heap = new Heap();
+  heap.push(0, start);
+  while (heap.size) {
+    const [d, i] = heap.pop();
+    if (d > dist[i]) continue;
+    forNeighbors(grid, i, (j, cost) => {
+      const nd = d + cost;
+      if (nd < dist[j]) {
+        dist[j] = nd;
+        prev[j] = i;
+        heap.push(nd, j);
+      }
+    });
+  }
+  return { start, dist, prev };
+}
+
+export function reachable(ex, i) {
+  return i >= 0 && ex.dist[i] < Infinity;
+}
+
+// The reachable cell, in the piece's own room, close enough to pick the piece up from
+// (the robot only collects in the room it is in). -1 if there is none.
+export function pickupCell(grid, ex, piece) {
+  const roomIndex = ROOMS.findIndex(r => r.id === piece.roomId);
+  const span = Math.ceil(REACH / CELL) + 1;
+  const c0 = Math.floor((piece.x - MAP_BOUNDS.x) / CELL), r0 = Math.floor((piece.y - MAP_BOUNDS.y) / CELL);
+  let best = -1;
+  for (let r = r0 - span; r <= r0 + span; r++) {
+    for (let c = c0 - span; c <= c0 + span; c++) {
+      if (c < 0 || r < 0 || c >= grid.cols || r >= grid.rows) continue;
+      const i = r * grid.cols + c;
+      if (!reachable(ex, i) || grid.room[i] !== roomIndex) continue;
+      const p = cellCenter(grid, i);
+      if (Math.hypot(p.x - piece.x, p.y - piece.y) > REACH) continue;
+      if (best < 0 || ex.dist[i] < ex.dist[best]) best = i;
+    }
+  }
+  return best;
+}

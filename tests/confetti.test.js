@@ -18,18 +18,18 @@ test('sprinkling in a room adds up to 6 pieces, all inside that room', () => {
   const r = getRoom('conrad').rect;
   for (const p of pieces) {
     assert.equal(p.roomId, 'conrad');
-    assert.ok(p.x >= r.x + 2 && p.x <= r.x + r.w - 2 && p.y >= r.y + 2 && p.y <= r.y + r.h - 2);
+    assert.ok(p.x >= r.x + 4 && p.x <= r.x + r.w - 4 && p.y >= r.y + 4 && p.y <= r.y + r.h - 4);
     assert.equal(typeof p.color, 'string');
   }
 });
 
-test('sprinkling near a wall keeps pieces 2 units inside the room', () => {
+test('sprinkling near a wall keeps pieces 4 units inside the room', () => {
   const pieces = [];
   const r = getRoom('conrad').rect;
   for (let i = 0; i < 20; i++) sprinkle(pieces, r.x + r.w - 1, r.y + 1, seededRand(i + 10));
   for (const p of pieces) {
     const pr = getRoom(p.roomId).rect;
-    assert.ok(p.x >= pr.x + 2 && p.x <= pr.x + pr.w - 2 && p.y >= pr.y + 2 && p.y <= pr.y + pr.h - 2);
+    assert.ok(p.x >= pr.x + 4 && p.x <= pr.x + pr.w - 4 && p.y >= pr.y + 4 && p.y <= pr.y + pr.h - 4);
   }
 });
 
