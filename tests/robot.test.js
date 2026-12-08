@@ -405,7 +405,7 @@ test('return to charge while trapped asks for help straight away', () => {
 
 test('confetti the robot cannot reach is left alone and it still docks', () => {
   // Two sofas wall off conrad's bottom-right corner.
-  const world = createWorld([createPiece('sofa', 540, 758), { ...createPiece('sofa', 567, 722), turned: true }]);
+  const world = createWorld([createPiece('sofa', 535, 757), { ...createPiece('sofa', 565, 713), turned: true }]);
   const pieces = [];
   fill(pieces, 'conrad', 60, 76);
   for (let k = 0; k < 6; k++) pieces.push({ x: 570 + (k % 2) * 3, y: 754 + Math.floor(k / 2) * 5, roomId: 'conrad', color: '#f00', angle: 0 });
@@ -489,15 +489,15 @@ test('a robot boxed in where it stands asks for help without moving', () => {
   startCleaning(robot, pieces, world);
   runUntil(robot, pieces, r => r.state === 'cleaning', 600, world);
   togglePause(robot, pieces, world);
-  robot.x = 300; robot.y = 830; // paused here
+  robot.x = 300; robot.y = 832; // paused here
   setFurniture(world, [
-    createPiece('sofa', 300, 808), createPiece('sofa', 300, 852),
-    createPiece('chair', 280, 830), createPiece('chair', 320, 830),
+    createPiece('sofa', 300, 808), createPiece('sofa', 300, 856),
+    createPiece('chair', 276, 832), createPiece('chair', 324, 832),
   ]);
   const resumed = togglePause(robot, pieces, world);
   const { events } = runUntil(robot, pieces, r => r.help, 120, world);
   assert.ok(asksForHelp([...resumed, ...events]));
-  assert.ok(Math.hypot(robot.x - 300, robot.y - 830) <= 4);
+  assert.ok(Math.hypot(robot.x - 300, robot.y - 832) <= 4);
 });
 
 test('furniture can be edited only when docked, paused or asking for help', () => {

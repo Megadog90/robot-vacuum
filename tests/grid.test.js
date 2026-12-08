@@ -33,8 +33,9 @@ test('isFree lets the centre through a door only inside its corridor', () => {
 
 test('furniture blocks the robot\'s centre within ROBOT_R of it', () => {
   const f = [createPiece('chair', 498, 698)];
-  assert.equal(isFree(490 - 8.5, 698, f), false);
-  assert.equal(isFree(490 - 9, 698, f), true);
+  const left = pieceRect(f[0]).x;
+  assert.equal(isFree(left - 8.5, 698, f), false);
+  assert.equal(isFree(left - 9, 698, f), true);
   assert.equal(isFree(498, 698, f), false);
 });
 
@@ -145,16 +146,16 @@ test('explore from inside a doorway finds a start cell', () => {
 
 test('a robot boxed in by furniture reaches nothing', () => {
   const box = [
-    createPiece('sofa', 300, 808), createPiece('sofa', 300, 852),
-    createPiece('chair', 280, 830), createPiece('chair', 320, 830),
+    createPiece('sofa', 300, 808), createPiece('sofa', 300, 856),
+    createPiece('chair', 276, 832), createPiece('chair', 324, 832),
   ];
   const { grid } = createWorld(box);
-  const ex = explore(grid, 300, 830);
+  const ex = explore(grid, 300, 832);
   assert.ok(ex.start >= 0);
   for (let i = 0; i < grid.open.length; i++) {
     if (!reachable(ex, i)) continue;
     const p = cellCenter(grid, i);
-    assert.ok(Math.hypot(p.x - 300, p.y - 830) <= 6, `reached (${p.x},${p.y})`);
+    assert.ok(Math.hypot(p.x - 300, p.y - 832) <= 6, `reached (${p.x},${p.y})`);
   }
 });
 

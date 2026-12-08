@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { DOCK, getRoom, roomAt, doorBetween } from '../js/map.js';
 const CONRAD_DOOR = doorBetween('conrad', 'hallway');
 import { sprinkle } from '../js/confetti.js';
@@ -12,20 +13,21 @@ const away = { x: 500, y: 700 };
 
 test('pieces have the sizes from the design', () => {
   const size = k => [PIECES[k].w, PIECES[k].h];
-  assert.deepEqual(size('sofa'), [52, 22]);
-  assert.deepEqual(size('table'), [40, 26]);
-  assert.deepEqual(size('chair'), [16, 16]);
+  assert.deepEqual(size('sofa'), [62, 26]);
+  assert.deepEqual(size('table'), [60, 39]);
+  assert.deepEqual(size('chair'), [24, 24]);
+  assert.deepEqual(size('bed'), [36, 64]);
   assert.deepEqual(size('toybox'), [26, 18]);
   assert.deepEqual(size('plant'), [16, 16]);
 });
 
 test('turning swaps width and height', () => {
   const s = createPiece('sofa', 300, 800);
-  assert.deepEqual(pieceRect(s), { x: 274, y: 789, w: 52, h: 22 });
+  assert.deepEqual(pieceRect(s), { x: 269, y: 787, w: 62, h: 26 });
   const t = turned(s);
   assert.equal(t.id, s.id);
   assert.equal(s.turned, false);
-  assert.deepEqual(pieceRect(t), { x: 289, y: 774, w: 22, h: 52 });
+  assert.deepEqual(pieceRect(t), { x: 287, y: 769, w: 26, h: 62 });
 });
 
 test('a piece on open floor is allowed', () => {
@@ -46,8 +48,8 @@ test('a piece across a doorway is allowed', () => {
 
 test('overlapping another piece is refused; touching is fine', () => {
   const a = createPiece('chair', 500, 580);
-  assert.equal(canPlace(createPiece('chair', 510, 580), [a], docked), 'overlap');
-  assert.equal(canPlace(createPiece('chair', 516, 580), [a], docked), null);
+  assert.equal(canPlace(createPiece('chair', 515, 580), [a], docked), 'overlap');
+  assert.equal(canPlace(createPiece('chair', 524, 580), [a], docked), null);
   assert.equal(canPlace({ ...a, x: 502 }, [a], docked), null); // moving a piece ignores itself
 });
 
@@ -60,7 +62,7 @@ test('a piece covering the dock is refused', () => {
 });
 
 test('turning into a wall is refused', () => {
-  const sofa = createPiece('sofa', 500, 652);
+  const sofa = createPiece('sofa', 500, 660);
   assert.equal(canPlace(sofa, [], docked), null);
   assert.equal(canPlace(turned(sofa), [], docked), 'floor');
 });
@@ -97,4 +99,19 @@ test('confetti between a piece and the wall stays in its own room', () => {
     assert.ok(p.y >= r.y + 4 && p.x >= r.x + 4 && p.x <= r.x + r.w - 4);
     assert.ok(rectDistance(p.x, p.y, pieceRect(chair)) > 1);
   }
+});
+
+test("a bed fits in Conrad's room, and in the laundry only turned", () => {
+  const c = getRoom('conrad').rect, l = getRoom('laundry').rect;
+  assert.equal(canPlace(createPiece('bed', c.x + c.w / 2, c.y + c.h / 2), [], docked), null);
+  const bed = createPiece('bed', l.x + l.w / 2, l.y + l.h / 2);
+  assert.equal(canPlace(bed, [], docked), 'floor');
+  assert.equal(canPlace(turned(bed), [], docked), null);
+});
+
+test('every tray button is a piece', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const kinds = [...html.matchAll(/data-kind="([^"]+)"/g)].map(m => m[1]);
+  assert.ok(kinds.includes('bed'), kinds.join());
+  for (const k of kinds) assert.ok(PIECES[k], `tray button ${k} has no piece`);
 });

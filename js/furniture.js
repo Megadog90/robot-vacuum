@@ -5,9 +5,10 @@ import { rectDistance } from './grid.js';
 import { EDGE } from './confetti.js';
 
 export const PIECES = {
-  sofa: { w: 52, h: 22, icon: '🛋️', color: '#c0714f' },
-  table: { w: 40, h: 26, icon: '🍽️', color: '#b0814f' },
-  chair: { w: 16, h: 16, icon: '🪑', color: '#c99a5b' },
+  sofa: { w: 62, h: 26, icon: '🛋️', color: '#c0714f' },
+  table: { w: 60, h: 39, icon: '🍽️', color: '#b0814f' },
+  chair: { w: 24, h: 24, icon: '🪑', color: '#c99a5b' },
+  bed: { w: 36, h: 64, icon: '🛏️', color: '#8fa7d6' },
   toybox: { w: 26, h: 18, icon: '🧸', color: '#e0a03a' },
   plant: { w: 16, h: 16, icon: '🪴', color: '#7fa05a' },
 };
