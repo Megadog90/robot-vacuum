@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DOCK, getRoom } from '../js/map.js';
 import { sprinkle, countIn } from '../js/confetti.js';
-import { zigzag } from '../js/path.js';
-import { createRobot, toggleRoom, pickedOrder, startCleaning, returnToCharge, stepRobot } from '../js/robot.js';
+import { zigzag, edgeLoop } from '../js/path.js';
+import { createRobot, toggleRoom, pickedOrder, startCleaning, returnToCharge, stepRobot, togglePause, isBusy } from '../js/robot.js';
 import { pathIsLegal, seededRand } from './helpers.js';
 
 const DT = 0.05;
@@ -221,4 +221,62 @@ test('after Return to charge, Clean resumes the picked rooms and leaves unpicked
   assert.equal(countIn(pieces, 'guest'), 0);
   assert.equal(countIn(pieces, 'playroom'), 40);
   assert.deepEqual(pickedOrder(robot), []);
+});
+
+test('in each room it goes round the edges first, then zigzags', () => {
+  const pieces = [];
+  fill(pieces, 'conrad', 30, 50);
+  const robot = createRobot();
+  toggleRoom(robot, 'conrad');
+  startCleaning(robot, pieces);
+  let at = null;
+  runUntil(robot, pieces, r => {
+    if (r.state === 'cleaning') at = { x: r.x, y: r.y, wps: r.waypoints.map(p => ({ x: p.x, y: p.y })) };
+    return at !== null;
+  });
+  const room = getRoom('conrad');
+  const loop = edgeLoop(room, at.wps[0]);
+  assert.deepEqual(at.wps.slice(0, 5), loop);
+  assert.deepEqual(at.wps.slice(5), zigzag(room, loop[0]));
+});
+
+test('pause freezes the robot where it is, and resuming carries on to a clean room', () => {
+  const pieces = [];
+  fill(pieces, 'conrad', 60, 60);
+  const robot = createRobot();
+  toggleRoom(robot, 'conrad');
+  startCleaning(robot, pieces);
+  const a = runUntil(robot, pieces, (r, t) => t >= 6);
+  togglePause(robot);
+  assert.equal(robot.paused, true);
+  const before = { x: robot.x, y: robot.y, left: pieces.length };
+  for (let i = 0; i < 100; i++) assert.deepEqual(stepRobot(robot, pieces, DT), []);
+  assert.deepEqual({ x: robot.x, y: robot.y, left: pieces.length }, before);
+  togglePause(robot);
+  assert.equal(robot.paused, false);
+  const b = runUntil(robot, pieces, docked);
+  assert.equal(countIn(pieces, 'conrad'), 0);
+  assertNoWallCrossing([...a.positions, ...b.positions]);
+});
+
+test('pause does nothing while docked', () => {
+  const robot = createRobot();
+  togglePause(robot);
+  assert.equal(robot.paused, false);
+  assert.equal(isBusy(robot), false);
+});
+
+test('Return to charge while paused un-pauses and heads home', () => {
+  const pieces = [];
+  fill(pieces, 'office', 30, 61);
+  const robot = createRobot();
+  toggleRoom(robot, 'office');
+  startCleaning(robot, pieces);
+  runUntil(robot, pieces, (r, t) => t >= 6);
+  assert.equal(isBusy(robot), true);
+  togglePause(robot);
+  returnToCharge(robot);
+  assert.equal(robot.paused, false);
+  runUntil(robot, pieces, docked);
+  assert.equal(robot.x, DOCK.x);
 });

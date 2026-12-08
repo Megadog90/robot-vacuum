@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ROOMS, DOCK, ROBOT_R, getRoom } from '../js/map.js';
-import { LANE, zigzag, roomRoute, travelPath } from '../js/path.js';
+import { LANE, zigzag, edgeLoop, roomRoute, travelPath } from '../js/path.js';
 import { pathIsLegal } from './helpers.js';
 
 function distToSegment(px, py, a, b) {
@@ -92,4 +92,18 @@ test('travelPath between rooms never crosses a wall', () => {
 
 test('travelPath within the same room is empty', () => {
   assert.deepEqual(travelPath({ x: 300, y: 800 }, 'dining', 'dining'), []);
+});
+
+test('edgeLoop goes round all four corners, starting and ending at the one nearest the robot', () => {
+  const room = getRoom('conrad');
+  const { x, y, w, h } = room.rect;
+  const x0 = x + ROBOT_R, x1 = x + w - ROBOT_R, y0 = y + ROBOT_R, y1 = y + h - ROBOT_R;
+  const pts = edgeLoop(room, { x: x + w, y: y + h });
+  assert.equal(pts.length, 5);
+  assert.deepEqual(pts[0], { x: x1, y: y1 });
+  assert.deepEqual(pts[4], pts[0]);
+  const corners = new Set(pts.slice(0, 4).map(p => `${p.x},${p.y}`));
+  assert.deepEqual(corners, new Set([`${x0},${y0}`, `${x1},${y0}`, `${x0},${y1}`, `${x1},${y1}`]));
+  // Each step runs along a wall: only one coordinate changes.
+  for (let i = 1; i < pts.length; i++) assert.ok(pts[i].x === pts[i - 1].x || pts[i].y === pts[i - 1].y);
 });

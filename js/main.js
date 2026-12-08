@@ -1,6 +1,6 @@
 import { MAP_BOUNDS, DOCK, roomAt } from './map.js';
 import { sprinkle } from './confetti.js';
-import { createRobot, toggleRoom, pickedOrder, startCleaning, returnToCharge, stepRobot } from './robot.js';
+import { createRobot, toggleRoom, pickedOrder, startCleaning, returnToCharge, stepRobot, togglePause, isBusy } from './robot.js';
 import { fitTransform, screenToMap } from './view.js';
 import { drawFrame, createTrail, clearTrail, stampTrail } from './render.js';
 import { unlockAudio, playPickup, playTap, playChime } from './sound.js';
@@ -45,16 +45,32 @@ function setTool(name) {
 }
 buttons.confetti.addEventListener('click', () => { setTool('confetti'); playTap(); });
 buttons.pick.addEventListener('click', () => { setTool('pick'); playTap(); });
+// ▶ starts cleaning; while the robot is out it becomes ⏸ (pause) and ▶ (resume).
 buttons.clean.addEventListener('click', () => {
-  const wasDocked = robot.state === 'docked';
-  startCleaning(robot, pieces);
-  if (wasDocked && robot.state !== 'docked') {
-    clearTrail(trail);
-    celebrate = null;
+  if (isBusy(robot)) {
+    togglePause(robot);
+  } else {
+    startCleaning(robot, pieces);
+    if (isBusy(robot)) {
+      clearTrail(trail);
+      celebrate = null;
+    }
   }
   playTap();
+  updatePlayButton();
 });
-buttons.charge.addEventListener('click', () => { returnToCharge(robot); playTap(); });
+
+let playLabel = '';
+function updatePlayButton() {
+  const pausable = isBusy(robot) && !robot.paused;
+  const label = pausable ? 'Pause' : robot.paused ? 'Resume' : 'Clean';
+  if (label === playLabel) return;
+  playLabel = label;
+  buttons.clean.textContent = pausable ? '⏸️' : '▶️';
+  buttons.clean.setAttribute('aria-label', label);
+  buttons.clean.title = label;
+}
+buttons.charge.addEventListener('click', () => { returnToCharge(robot); playTap(); updatePlayButton(); });
 
 // iOS needs a touch before it will play sound.
 window.addEventListener('pointerdown', unlockAudio, { capture: true });
@@ -155,6 +171,7 @@ function frame(now) {
     if (robot.state === 'cleaning' || robot.state === 'tidying') stampTrail(trail, robot.x, robot.y);
   }
   heading = turnToward(heading, robot.heading, dt * 10);
+  updatePlayButton();
   updateCelebration(dt);
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

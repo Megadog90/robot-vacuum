@@ -44,6 +44,25 @@ export function zigzag(room, from = null) {
   return pts;
 }
 
+// One lap round the room along the walls, starting and ending at the inset corner
+// nearest `from`, like a real robot vacuum's edge pass.
+export function edgeLoop(room, from = null) {
+  const { x, y, w, h } = room.rect;
+  const x0 = x + ROBOT_R, x1 = x + w - ROBOT_R;
+  const y0 = y + ROBOT_R, y1 = y + h - ROBOT_R;
+  const corners = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+  let start = 0;
+  if (from) {
+    let best = Infinity;
+    corners.forEach((c, i) => {
+      const d = Math.hypot(c.x - from.x, c.y - from.y);
+      if (d < best) { best = d; start = i; }
+    });
+  }
+  const loop = [0, 1, 2, 3, 4].map(i => ({ ...corners[(start + i) % 4] }));
+  return loop;
+}
+
 // Shortest sequence of rooms from one room to another, through doors.
 export function roomRoute(fromId, toId) {
   const prev = new Map([[fromId, null]]);

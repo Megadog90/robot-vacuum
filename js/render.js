@@ -143,6 +143,21 @@ function drawRobot(ctx, robot, heading) {
   ctx.restore();
 }
 
+// A little pause sign floating above the robot.
+function drawPaused(ctx, robot) {
+  const x = robot.x, y = robot.y - ROBOT_R - 10;
+  ctx.beginPath();
+  ctx.arc(x, y, 8, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#3a86ff';
+  ctx.stroke();
+  ctx.fillStyle = '#3a86ff';
+  ctx.fillRect(x - 3.5, y - 4, 2.5, 8);
+  ctx.fillRect(x + 1, y - 4, 2.5, 8);
+}
+
 function drawCelebration(ctx, c) {
   for (const s of c.sparks) {
     ctx.globalAlpha = Math.max(0, s.life);
@@ -179,6 +194,7 @@ export function drawFrame(ctx, t, state) {
   drawBadges(ctx, state.order, state.robot.current);
   drawDock(ctx, state.robot.state === 'docked', state.time);
   drawRobot(ctx, state.robot, state.heading);
+  if (state.robot.paused) drawPaused(ctx, state.robot);
   if (state.celebrate) drawCelebration(ctx, state.celebrate);
   ctx.restore();
 }

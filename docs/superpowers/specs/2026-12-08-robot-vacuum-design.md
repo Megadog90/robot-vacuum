@@ -81,12 +81,15 @@ The source screenshot is saved by the parent; the builder works from this table.
 - **🎉 Confetti tool:** touch or drag on any floor to sprinkle colorful confetti.
 - **👆 Pick rooms tool:** tap a room to select it. Selected rooms show a big order number
   (1, 2, 3…) in tap order. Tap again to unselect.
-- **▶ Clean:** robot leaves the dock and cleans the picked rooms in order.
+- **▶ Clean:** robot leaves the dock and cleans the picked rooms in order. While the robot
+  is out this button becomes **⏸ Pause**; paused, it shows ▶ again and resumes. *(Added
+  2026-12-08 at the parent's request.)*
 - **🔌 Return to charge:** robot stops what it is doing and drives back to the dock.
 
 ### Robot behavior
 - Drives from room to room through doorways (never through walls).
-- In each room: a neat back-and-forth zigzag covering the whole floor, lanes about one robot
+- In each room: first one lap around the edges along the walls, like a real robot vacuum
+  *(added 2026-12-08 at the parent's request)*, then a neat back-and-forth zigzag covering the whole floor, lanes about one robot
   width apart. A soft "cleaned" trail is drawn where it has been, like the real app.
 - Picks up any confetti it passes over, anywhere, at any time (with a small sound).
 - **Doing a good job:** before leaving a room, if any confetti is left in it (e.g. sprinkled

@@ -1,8 +1,8 @@
 import { ROOMS, DOCK, ROBOT_R, getRoom, roomAt } from './map.js';
-import { zigzag, travelPath } from './path.js';
+import { zigzag, edgeLoop, travelPath } from './path.js';
 import { collect, countIn, nearestIn, PICKUP_R } from './confetti.js';
 
-export const SPEED = 50; // map units per second
+export const SPEED = 60; // map units per second; Conrad's edge lap + zigzag ≈ 1730 units ≈ 29 s
 
 export function createRobot() {
   return {
@@ -15,7 +15,18 @@ export function createRobot() {
     queue: [],
     waypoints: [],
     collected: 0,
+    paused: false,
   };
+}
+
+// Out of the dock and on a job (cleaning or heading home).
+export function isBusy(robot) {
+  return robot.state !== 'docked';
+}
+
+// Pause or resume. Only means something while the robot is out.
+export function togglePause(robot) {
+  robot.paused = isBusy(robot) ? !robot.paused : false;
 }
 
 // Pick or un-pick a room. The room being cleaned right now is always finished.
@@ -43,6 +54,7 @@ export function startCleaning(robot, pieces) {
 // Stop and drive back to the dock. The picked rooms are kept, so ▶ carries on with them.
 export function returnToCharge(robot) {
   if (robot.state === 'docked') return;
+  robot.paused = false;
   if (robot.current) robot.queue.unshift(robot.current);
   robot.current = null;
   robot.waypoints = [
@@ -67,7 +79,12 @@ function arrive(robot, pieces, events) {
   switch (robot.state) {
     case 'traveling':
       robot.roomId = robot.current;
-      robot.waypoints = zigzag(getRoom(robot.current), robot);
+      {
+        // Edges first, then the zigzag, both from the corner nearest the door.
+        const room = getRoom(robot.current);
+        const loop = edgeLoop(room, robot);
+        robot.waypoints = [...loop, ...zigzag(room, loop[0])];
+      }
       robot.state = 'cleaning';
       return;
     case 'cleaning':
@@ -108,7 +125,7 @@ function pickUp(robot, pieces, events) {
 // Advance the robot by dt seconds. Returns the events that happened.
 export function stepRobot(robot, pieces, dt) {
   const events = [];
-  if (robot.state === 'docked') return events;
+  if (robot.state === 'docked' || robot.paused) return events;
   let budget = SPEED * dt;
   for (let guard = 0; guard < 50; guard++) {
     if (robot.waypoints.length === 0) {
