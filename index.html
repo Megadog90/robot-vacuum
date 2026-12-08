@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Robot Vacuum</title>
+<style>
+  html, body {
+    margin: 0; height: 100%;
+    overflow: hidden; overscroll-behavior: none; touch-action: none;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    background: #eef3fb;
+    font-family: -apple-system, system-ui, sans-serif;
+  }
+  body { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  #map { flex: 1; min-height: 0; width: 100%; display: block; }
+  #bar {
+    display: flex; gap: 18px; justify-content: center; align-items: center;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    background: #fff; box-shadow: 0 -2px 12px rgba(40, 60, 120, .12);
+  }
+  .btn {
+    width: 80px; height: 80px; border-radius: 50%; padding: 0;
+    border: 4px solid #c9d6f0; background: #f6f9ff;
+    font-size: 40px; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+    -webkit-tap-highlight-color: transparent; cursor: pointer;
+    transition: transform .08s;
+  }
+  .btn:active { transform: scale(.92); }
+  .btn.active { border-color: #3a86ff; background: #dbe8ff; box-shadow: 0 0 0 5px rgba(58, 134, 255, .25); }
+  #clean { background: #3a86ff; border-color: #2f6fd6; }
+  .gap { width: 48px; }
+</style>
+</head>
+<body>
+<canvas id="map"></canvas>
+<div id="bar">
+  <button class="btn active" id="tool-confetti" aria-label="Confetti" title="Confetti">🎉</button>
+  <button class="btn" id="tool-pick" aria-label="Pick rooms" title="Pick rooms">👆</button>
+  <div class="gap"></div>
+  <button class="btn" id="charge" aria-label="Return to charge" title="Return to charge">🔌</button>
+  <button class="btn" id="clean" aria-label="Clean" title="Clean">▶️</button>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
