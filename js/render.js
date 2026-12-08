@@ -180,9 +180,16 @@ function drawFurniture(ctx, furniture, held, wiggle, time, showTurn) {
   if (held) drawPiece(ctx, held.piece, { alpha: 0.8, bad: !held.ok });
 }
 
-// "No route to destination. Please help" in a speech bubble over the robot.
-function drawHelp(ctx, robot) {
-  const lines = ['No route to destination.', 'Please help'];
+// What the robot is saying in its speech bubble, or null.
+export function speechLines(robot) {
+  if (robot.help) return ['No route to destination.', 'Please help'];
+  // A low-battery trip home (one it will set off again from once charged).
+  if (robot.state === 'returning' && robot.resumeAfterCharge) return ['Low battery,', 'returning to charge'];
+  return null;
+}
+
+// A speech bubble over the robot.
+function drawBubble(ctx, robot, lines) {
   ctx.font = 'bold 10px system-ui, sans-serif';
   const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 14, h = 32;
   let x = robot.x - w / 2, y = robot.y - ROBOT_R - 12 - h;
@@ -430,7 +437,8 @@ export function drawFrame(ctx, t, state) {
   drawDock(ctx, state.robot.state === 'docked', state.time);
   drawRobot(ctx, state.robot, state.heading);
   if (state.robot.paused) drawPaused(ctx, state.robot);
-  if (state.robot.help) drawHelp(ctx, state.robot);
+  const said = speechLines(state.robot);
+  if (said) drawBubble(ctx, state.robot, said);
   if (state.celebrate) drawCelebration(ctx, state.celebrate);
   ctx.restore();
 }

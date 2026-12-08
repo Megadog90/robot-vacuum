@@ -4,6 +4,7 @@ import { ROOMS, roomAt, getRoom } from '../js/map.js';
 import { sprinkle } from '../js/confetti.js';
 import { createWorld, setClosedDoors } from '../js/grid.js';
 import { createRobot, toggleRoom, startCleaning, stepRobot, togglePause, pressPlay, returnToCharge } from '../js/robot.js';
+import { speechLines } from '../js/render.js';
 import { batteryColor, BATTERY_LOW, CHARGE_RATE, CHARGE_SECONDS, DRIVE_SECONDS } from '../js/battery.js';
 
 const DT = 0.05;
@@ -255,4 +256,27 @@ test('a trip home from 🔌 that gets stuck on the way never sets off again by i
   assert.equal(events.find(e => e.type === 'docked').charging, false);
   run(robot, 10, world);
   assert.equal(robot.state, 'docked');
+});
+
+test('the robot shows "Low battery, returning to charge" in a bubble all the way home, and only then', () => {
+  const { world, robot } = untilLow();
+  assert.deepEqual(speechLines(robot), ['Low battery,', 'returning to charge']);
+  togglePause(robot, [], world);
+  assert.deepEqual(speechLines(robot), ['Low battery,', 'returning to charge']);
+  togglePause(robot, [], world);
+  runUntil(robot, r => r.state === 'docked', world);
+  assert.equal(speechLines(robot), null);
+});
+
+test('a trip home from 🔌 shows no bubble; being stuck shows the help bubble', () => {
+  const world = createWorld();
+  const robot = createRobot();
+  toggleRoom(robot, 'master');
+  startCleaning(robot, [], world);
+  run(robot, 5, world);
+  assert.equal(speechLines(robot), null);
+  returnToCharge(robot, world);
+  assert.equal(speechLines(robot), null);
+  robot.help = true;
+  assert.deepEqual(speechLines(robot), ['No route to destination.', 'Please help']);
 });
