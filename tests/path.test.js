@@ -67,7 +67,7 @@ test('zigzag starts at the corner nearest where the robot is', () => {
 });
 
 test('roomRoute finds the shortest way through the house', () => {
-  assert.deepEqual(roomRoute('living', 'conrad'), ['living', 'dining', 'hallway', 'conrad']);
+  assert.deepEqual(roomRoute('living', 'conrad'), ['living', 'kitchen', 'dining', 'hallway', 'conrad']);
   assert.deepEqual(roomRoute('dining', 'dining'), ['dining']);
 });
 

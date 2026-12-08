@@ -1,6 +1,7 @@
-import { ROOMS, DOORS, DOCK, DOOR_HALF, ROBOT_R, MAP_BOUNDS, getRoom } from './map.js';
+import { ROOMS, DOORS, DOCK, ROBOT_R, MAP_BOUNDS, getRoom } from './map.js';
 
-const WALL = '#a8b8e0';
+const WALL = '#4f5d8a';
+const WALL_W = 4;
 const LABEL = 'rgba(60, 75, 110, .75)';
 
 export const TRAIL_RES = 2; // trail canvas pixels per map unit
@@ -30,23 +31,27 @@ function drawRooms(ctx) {
     ctx.fillStyle = r.color;
     ctx.fillRect(x, y, w, h);
   }
-  ctx.lineWidth = 2;
+  ctx.lineWidth = WALL_W;
+  ctx.lineJoin = 'round';
   ctx.strokeStyle = WALL;
   for (const r of ROOMS) {
     const { x, y, w, h } = r.rect;
     ctx.strokeRect(x, y, w, h);
   }
-  // Doorways: paint over the wall with each room's floor color.
+  // Doorways: paint over the wall with each room's floor color, stopping short of the
+  // corners so the walls on either side stay crisp.
+  const t = WALL_W / 2 + 0.2;
   for (const d of DOORS) {
+    const half = d.half - WALL_W / 2;
     for (const id of [d.a, d.b]) {
       const r = getRoom(id);
       ctx.fillStyle = r.color;
       if (d.wall === 'v') {
         const left = r.rect.x < d.x;
-        ctx.fillRect(left ? d.x - 1.5 : d.x, d.y - DOOR_HALF, 1.5, DOOR_HALF * 2);
+        ctx.fillRect(left ? d.x - t : d.x, d.y - half, t, half * 2);
       } else {
         const above = r.rect.y < d.y;
-        ctx.fillRect(d.x - DOOR_HALF, above ? d.y - 1.5 : d.y, DOOR_HALF * 2, 1.5);
+        ctx.fillRect(d.x - half, above ? d.y - t : d.y, half * 2, t);
       }
     }
   }

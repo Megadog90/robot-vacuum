@@ -1,7 +1,7 @@
-import { roomAt, doorBetween, DOOR_HALF } from '../js/map.js';
+import { roomAt, doorBetween } from '../js/map.js';
 
 // A move from p to q is legal if every point on it is inside some room, and it only
-// changes rooms within DOOR_HALF of a door that connects those two rooms.
+// changes rooms inside the opening of a door that connects those two rooms.
 export function segmentIsLegal(p, q) {
   const len = Math.hypot(q.x - p.x, q.y - p.y);
   const n = Math.max(1, Math.ceil(len));
@@ -13,7 +13,7 @@ export function segmentIsLegal(p, q) {
     if (!r) return `(${x.toFixed(1)},${y.toFixed(1)}) is outside every room`;
     if (r.id !== prev.id) {
       const d = doorBetween(prev.id, r.id);
-      if (!d || Math.hypot(x - d.x, y - d.y) > DOOR_HALF) {
+      if (!d || Math.abs(d.wall === 'v' ? y - d.y : x - d.x) > d.half || Math.abs(d.wall === 'v' ? x - d.x : y - d.y) > 1.5) {
         return `crossed a wall from ${prev.id} to ${r.id} at (${x.toFixed(1)},${y.toFixed(1)})`;
       }
     }

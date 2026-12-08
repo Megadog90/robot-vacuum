@@ -23,7 +23,8 @@ export const ROOMS = [
   room('entry', 'Entry', YELLOW, '🚪', 205, 910, 103, 150),
 ];
 
-const door = (a, b, x, y, wall) => ({ a, b, x, y, wall });
+// half = half the width of the opening.
+const door = (a, b, x, y, wall, half = DOOR_HALF) => ({ a, b, x, y, wall, half });
 
 export const DOORS = [
   door('office', 'master', 432, 470, 'v'),
@@ -34,10 +35,9 @@ export const DOORS = [
   door('guest', 'hallway', 435, 580, 'v'),
   door('conrad', 'hallway', 435, 700, 'v'),
   door('playroom', 'dining', 435, 840, 'v'),
-  door('kitchen', 'dining', 170, 830, 'v'),
-  door('living', 'dining', 188, 910, 'h'),
-  door('entry', 'dining', 256, 910, 'h'),
-  door('living', 'entry', 205, 990, 'v'),
+  door('kitchen', 'dining', 170, 893, 'v'),     // bottom right of the kitchen
+  door('living', 'kitchen', 118, 910, 'h'),    // the living room's only way in, top left
+  door('entry', 'dining', 256.5, 910, 'h', 51.5), // entry is wide open along its top
 ];
 
 export const DOCK = { x: 300, y: 762, roomId: 'dining' };

@@ -36,12 +36,12 @@ test('every door sits on the shared wall of its two rooms with room to pass', ()
       const [L, R] = A.x < B.x ? [A, B] : [B, A];
       assert.equal(L.x + L.w, d.x, label);
       assert.equal(R.x, d.x, label);
-      for (const r of [A, B]) assert.ok(d.y - DOOR_HALF >= r.y && d.y + DOOR_HALF <= r.y + r.h, label);
+      for (const r of [A, B]) assert.ok(d.y - d.half >= r.y && d.y + d.half <= r.y + r.h, label);
     } else {
       const [T, Bt] = A.y < B.y ? [A, B] : [B, A];
       assert.equal(T.y + T.h, d.y, label);
       assert.equal(Bt.y, d.y, label);
-      for (const r of [A, B]) assert.ok(d.x - DOOR_HALF >= r.x && d.x + DOOR_HALF <= r.x + r.w, label);
+      for (const r of [A, B]) assert.ok(d.x - d.half >= r.x && d.x + d.half <= r.x + r.w, label);
     }
   }
 });
@@ -71,4 +71,36 @@ test('doorBetween works in either order', () => {
   assert.ok(d);
   assert.equal(doorBetween('conrad', 'hallway'), d);
   assert.equal(doorBetween('conrad', 'kitchen'), null);
+});
+
+const doorsOf = id => DOORS.filter(d => d.a === id || d.b === id);
+
+test('every door is at least DOOR_HALF wide on each side', () => {
+  for (const d of DOORS) assert.ok(d.half >= DOOR_HALF, `${d.a}-${d.b}`);
+});
+
+test('the kitchen opens to dining at the bottom right', () => {
+  const d = doorBetween('kitchen', 'dining');
+  const k = getRoom('kitchen').rect;
+  assert.equal(d.wall, 'v');
+  assert.ok(d.y > k.y + k.h * 0.75, `door at y ${d.y} is not near the bottom`);
+});
+
+test('the living room has one door, at the top left, into the kitchen', () => {
+  const ds = doorsOf('living');
+  assert.equal(ds.length, 1);
+  const d = ds[0];
+  const l = getRoom('living').rect;
+  assert.equal(d.wall, 'h');
+  assert.equal(d.y, l.y);
+  assert.ok(d.x < l.x + l.w / 2);
+  assert.ok(doorBetween('living', 'kitchen'));
+});
+
+test('the entry is completely open along its top', () => {
+  const d = doorBetween('entry', 'dining');
+  const e = getRoom('entry').rect;
+  assert.equal(d.wall, 'h');
+  assert.equal(d.x - d.half, e.x);
+  assert.equal(d.x + d.half, e.x + e.w);
 });

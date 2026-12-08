@@ -73,7 +73,7 @@ L-shapes):
 | Living (sofa) | green | 70–205, 910–1060 |
 | Entry (door) | yellow | 205–308, 945–1060 |
 
-*Guest and Conrad swapped places 2026-12-08 at the parent's request.*
+*Guest and Conrad swapped places 2026-12-08 at the parent's request. Also at the parent's request: the kitchen opens to dining at its bottom right; the living room's only door is top left, into the kitchen; the entry is fully open to dining along its top; walls drawn thicker and darker.*
 
 **Dock:** at the green marker, top edge of Dining just below Laundry (≈ 282, 742).
 
