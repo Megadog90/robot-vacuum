@@ -4,11 +4,13 @@
 import { ROOMS, DOORS, ROBOT_R, MAP_BOUNDS, roomAt } from './map.js';
 import { PICKUP_R, EDGE } from './confetti.js';
 import { pieceRect } from './furniture.js';
+import { doorKey } from './doors.js';
 
 export const CELL = 3;
 export const MAP_ORIGIN = { x: MAP_BOUNDS.x, y: MAP_BOUNDS.y }; // top-left of cell 0
 const EPS = 1e-9;
 const REACH = PICKUP_R - 0.5; // a cell centre this close to a piece is close enough to suck it up
+const NONE = new Set();
 
 
 // Distance from a point to a rect; 0 inside it.
@@ -19,8 +21,9 @@ export function rectDistance(x, y, r) {
 }
 
 // Can the robot's centre be at (x, y)? Inside a room (kept ROBOT_R from its walls) or in
-// a doorway, and never closer than ROBOT_R to furniture.
-export function isFree(x, y, furniture = []) {
+// a doorway that isn't closed, and never closer than ROBOT_R to furniture.
+// closed: a Set of doorKey()s.
+export function isFree(x, y, furniture = [], closed = NONE) {
   let ok = false;
   for (const r of ROOMS) {
     const { x: rx, y: ry, w, h } = r.rect;
@@ -31,6 +34,7 @@ export function isFree(x, y, furniture = []) {
   }
   if (!ok) {
     for (const d of DOORS) {
+      if (closed.size && closed.has(doorKey(d))) continue;
       const along = d.wall === 'v' ? y - d.y : x - d.x;
       const across = d.wall === 'v' ? x - d.x : y - d.y;
       if (Math.abs(along) <= d.half - ROBOT_R + EPS && Math.abs(across) <= ROBOT_R + EPS) {
@@ -46,27 +50,35 @@ export function isFree(x, y, furniture = []) {
   return true;
 }
 
-function buildGrid(furniture) {
+function buildGrid(furniture, closed) {
   const cols = Math.ceil(MAP_BOUNDS.w / CELL), rows = Math.ceil(MAP_BOUNDS.h / CELL);
   const open = new Uint8Array(cols * rows);
   const room = new Int8Array(cols * rows).fill(-1);
-  const grid = { cols, rows, open, room, furniture };
+  const grid = { cols, rows, open, room, furniture, closed };
   for (let i = 0; i < open.length; i++) {
     const { x, y } = cellCenter(grid, i);
     const r = roomAt(x, y);
     if (r) room[i] = ROOMS.indexOf(r);
-    if (r && isFree(x, y, furniture)) open[i] = 1;
+    if (r && isFree(x, y, furniture, closed)) open[i] = 1;
   }
   return grid;
 }
 
-export function createWorld(furniture = []) {
-  return { furniture, grid: buildGrid(furniture), version: 0 };
+export function createWorld(furniture = [], closed = new Set()) {
+  closed = new Set(closed);
+  return { furniture, closed, grid: buildGrid(furniture, closed), version: 0 };
 }
 
 export function setFurniture(world, furniture) {
   world.furniture = furniture;
-  world.grid = buildGrid(furniture);
+  world.grid = buildGrid(furniture, world.closed);
+  world.version++;
+}
+
+// Close and open doors: a closed door is a wall to the robot.
+export function setClosedDoors(world, closed) {
+  world.closed = new Set(closed);
+  world.grid = buildGrid(world.furniture, world.closed);
   world.version++;
 }
 
@@ -85,7 +97,7 @@ export function cellCenter(grid, i) {
 export function lineOfSight(grid, a, b) {
   const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.5));
   for (let i = 0; i <= n; i++) {
-    if (!isFree(a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n, grid.furniture)) return false;
+    if (!isFree(a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n, grid.furniture, grid.closed)) return false;
   }
   return true;
 }

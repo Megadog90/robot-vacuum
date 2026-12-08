@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ROOMS, DOCK, getRoom } from '../js/map.js';
 import { sprinkle } from '../js/confetti.js';
-import { isFree, createWorld, setFurniture, explore, reachable, pickupCell, cellCenter, cellOf, lineOfSight, connect, routeTo, shadeMask } from '../js/grid.js';
+import { isFree, createWorld, setFurniture, setClosedDoors, explore, reachable, pickupCell, cellCenter, cellOf, lineOfSight, connect, routeTo, shadeMask } from '../js/grid.js';
 import { seededRand, pathIsLegal } from './helpers.js';
 import { createPiece, pieceRect, canPlace, slideOff } from '../js/furniture.js';
 
@@ -233,4 +233,43 @@ test('every piece of confetti the robot cannot reach lies on shaded floor', () =
     }
   }
   assert.ok(unreachable > 0, 'the layouts should leave some confetti out of reach');
+});
+
+// ---- Closed doors ----
+const LIVING_SHUT = () => new Set(['dining|living']);
+
+test('a closed door is a wall', () => {
+  assert.equal(isFree(187.5, 910, [], LIVING_SHUT()), false);
+  assert.equal(isFree(187.5, 910), true);
+});
+
+test("closing the living room's only door cuts it off, and opening it lets it back in", () => {
+  const world = createWorld([], LIVING_SHUT());
+  assert.equal(reachedRooms(world.grid, explore(world.grid, DOCK.x, DOCK.y)).has('living'), false);
+  setClosedDoors(world, new Set());
+  assert.equal(world.version, 1);
+  assert.equal(reachedRooms(world.grid, explore(world.grid, DOCK.x, DOCK.y)).has('living'), true);
+});
+
+test('setFurniture keeps the closed doors', () => {
+  const world = createWorld([], LIVING_SHUT());
+  setFurniture(world, [DOOR_BLOCK]);
+  assert.deepEqual(world.closed, LIVING_SHUT());
+  const rooms = reachedRooms(world.grid, explore(world.grid, DOCK.x, DOCK.y));
+  assert.equal(rooms.has('living'), false);
+  assert.equal(rooms.has('conrad'), false);
+});
+
+test("closing the hallway's door into dining cuts off the whole bedroom wing", () => {
+  const world = createWorld([], new Set(['dining|hallway']));
+  const rooms = reachedRooms(world.grid, explore(world.grid, DOCK.x, DOCK.y));
+  for (const id of ['hallway', 'master', 'office', 'bathroom', 'laundry', 'guest', 'conrad']) assert.equal(rooms.has(id), false, id);
+  for (const id of ['dining', 'playroom', 'kitchen', 'living', 'entry']) assert.equal(rooms.has(id), true, id);
+});
+
+test('lineOfSight does not pass through a closed door', () => {
+  const world = createWorld([], LIVING_SHUT());
+  assert.equal(lineOfSight(world.grid, { x: 187.5, y: 890 }, { x: 187.5, y: 930 }), false);
+  const open = createWorld();
+  assert.equal(lineOfSight(open.grid, { x: 187.5, y: 890 }, { x: 187.5, y: 930 }), true);
 });

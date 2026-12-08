@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DOCK, ROOMS, ROBOT_R, getRoom, doorBetween } from '../js/map.js';
 import { sprinkle, countIn } from '../js/confetti.js';
-import { createWorld, setFurniture, explore, reachable, pickupCell } from '../js/grid.js';
+import { createWorld, setFurniture, setClosedDoors, explore, reachable, pickupCell, isFree } from '../js/grid.js';
 import { createPiece, pieceRect } from '../js/furniture.js';
 import { roomAt } from '../js/map.js';
 import { createRobot, toggleRoom, pickedOrder, startCleaning, returnToCharge, stepRobot, togglePause, isBusy, pressPlay, canEditFurniture } from '../js/robot.js';
@@ -533,4 +533,24 @@ test('a room the robot was trapped inside is finished once the way is opened', (
   pressPlay(robot, pieces, world);
   runUntil(robot, pieces, docked, 600, world);
   assert.equal(countIn(pieces, 'kitchen'), 0);
+});
+
+test('a robot paused on the far side of a door that is then closed finishes what it can reach and asks for help', () => {
+  const world = createWorld();
+  const robot = createRobot();
+  toggleRoom(robot, 'living');
+  toggleRoom(robot, 'kitchen');
+  startCleaning(robot, [], world);
+  let since = null;
+  runUntil(robot, [], (r, t) => {
+    if (r.state === 'cleaning' && r.current === 'living' && since === null) since = t;
+    return since !== null && t - since > 3;
+  }, 600, world);
+  togglePause(robot, [], world);
+  setClosedDoors(world, new Set(['dining|living']));
+  pressPlay(robot, [], world);
+  const { events, positions } = runUntil(robot, [], r => r.help, 600, world);
+  assert.ok(events.some(e => e.type === 'help'));
+  assert.equal(roomAt(robot.x, robot.y).id, 'living');
+  for (const p of positions) assert.ok(isFree(p.x, p.y, [], world.closed), `(${p.x},${p.y}) is not free`);
 });
