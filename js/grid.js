@@ -3,14 +3,12 @@
 // and shading are all worked out on this grid, and only when something changes.
 import { ROOMS, DOORS, ROBOT_R, MAP_BOUNDS, roomAt } from './map.js';
 import { PICKUP_R, EDGE } from './confetti.js';
+import { pieceRect } from './furniture.js';
 
 export const CELL = 3;
 const EPS = 1e-9;
 const REACH = PICKUP_R - 0.5; // a cell centre this close to a piece is close enough to suck it up
 
-function rectOf(f) {
-  return f; // furniture items are plain rects until the furniture module arrives
-}
 
 // Distance from a point to a rect; 0 inside it.
 export function rectDistance(x, y, r) {
@@ -42,7 +40,7 @@ export function isFree(x, y, furniture = []) {
   }
   if (!ok) return false;
   for (const f of furniture) {
-    if (rectDistance(x, y, rectOf(f)) < ROBOT_R - EPS) return false;
+    if (rectDistance(x, y, pieceRect(f)) < ROBOT_R - EPS) return false;
   }
   return true;
 }
@@ -322,7 +320,7 @@ export function shadeMask(grid, ex) {
     const p = cellCenter(grid, i);
     const { x, y, w, h } = ROOMS[room[i]].rect;
     if (p.x < x + EDGE || p.x > x + w - EDGE || p.y < y + EDGE || p.y > y + h - EDGE) continue;
-    if (grid.furniture.some(f => rectDistance(p.x, p.y, rectOf(f)) === 0)) continue;
+    if (grid.furniture.some(f => rectDistance(p.x, p.y, pieceRect(f)) === 0)) continue;
     mask[i] = 1;
   }
   return mask;

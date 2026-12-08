@@ -4,9 +4,10 @@ import { ROOMS, DOCK, getRoom } from '../js/map.js';
 import { sprinkle } from '../js/confetti.js';
 import { isFree, createWorld, setFurniture, explore, reachable, pickupCell, cellCenter, cellOf, lineOfSight, connect, routeTo, shadeMask } from '../js/grid.js';
 import { seededRand, pathIsLegal } from './helpers.js';
+import { createPiece, pieceRect } from '../js/furniture.js';
 
 // A rect covering the conrad–hallway doorway (door at 435,700).
-const DOOR_BLOCK = { x: 427, y: 692, w: 16, h: 16 };
+const DOOR_BLOCK = createPiece('chair', 435, 700);
 
 function reachedRooms(grid, ex) {
   const seen = new Set();
@@ -29,7 +30,7 @@ test('isFree lets the centre through a door only inside its corridor', () => {
 });
 
 test('furniture blocks the robot\'s centre within ROBOT_R of it', () => {
-  const f = [{ x: 490, y: 690, w: 16, h: 16 }];
+  const f = [createPiece('chair', 498, 698)];
   assert.equal(isFree(490 - 8.5, 698, f), false);
   assert.equal(isFree(490 - 9, 698, f), true);
   assert.equal(isFree(498, 698, f), false);
@@ -108,12 +109,12 @@ test('routeTo from the dock to every room never crosses a wall', () => {
 });
 
 test('routes go round furniture', () => {
-  const sofa = { x: 200, y: 820, w: 52, h: 22 };
+  const sofa = createPiece('sofa', 226, 831);
   const { grid } = createWorld([sofa]);
   const ex = explore(grid, DOCK.x, DOCK.y);
   const route = routeTo(grid, ex, DOCK, nearestIn(grid, ex, 'kitchen'));
   assert.ok(route && route.length > 0);
-  assert.equal(pathIsLegal([DOCK, ...route], [sofa]), null);
+  assert.equal(pathIsLegal([DOCK, ...route], [pieceRect(sofa)]), null);
 });
 
 test('lineOfSight is false through a wall and true across open floor', () => {
@@ -123,14 +124,14 @@ test('lineOfSight is false through a wall and true across open floor', () => {
 });
 
 test('connect leaves visible pairs alone and detours round a blocked pair', () => {
-  const table = { x: 486, y: 692, w: 40, h: 26 };
+  const table = createPiece('table', 506, 705);
   const { grid } = createWorld([table]);
   const a = { x: 460, y: 705 }, b = { x: 550, y: 705 }, c = { x: 550, y: 750 };
   const out = connect(grid, [a, b, c]);
   assert.deepEqual(out[0], a);
   assert.deepEqual(out.at(-1), c);
   assert.ok(out.length > 3);
-  assert.equal(pathIsLegal(out, [table]), null);
+  assert.equal(pathIsLegal(out, [pieceRect(table)]), null);
   const plain = connect(createWorld().grid, [a, b, c]);
   assert.deepEqual(plain, [a, b, c]);
 });
@@ -142,8 +143,8 @@ test('explore from inside a doorway finds a start cell', () => {
 
 test('a robot boxed in by furniture reaches nothing', () => {
   const box = [
-    { x: 280, y: 810, w: 8, h: 40 }, { x: 312, y: 810, w: 8, h: 40 },
-    { x: 280, y: 810, w: 40, h: 8 }, { x: 280, y: 842, w: 40, h: 8 },
+    createPiece('sofa', 300, 808), createPiece('sofa', 300, 852),
+    createPiece('chair', 280, 830), createPiece('chair', 320, 830),
   ];
   const { grid } = createWorld(box);
   const ex = explore(grid, 300, 830);
@@ -180,8 +181,8 @@ test('shadeMask covers a sealed room and nothing else', () => {
 
 test('building the world, exploring and shading takes under 150 ms', () => {
   const pieces = [
-    { x: 300, y: 380, w: 52, h: 22 }, { x: 470, y: 540, w: 40, h: 26 }, DOOR_BLOCK,
-    { x: 200, y: 800, w: 26, h: 18 }, { x: 120, y: 980, w: 16, h: 16 }, { x: 500, y: 850, w: 52, h: 22 },
+    createPiece('sofa', 326, 391), createPiece('table', 490, 553), DOOR_BLOCK,
+    createPiece('toybox', 213, 809), createPiece('plant', 128, 988), createPiece('sofa', 526, 861),
   ];
   const t0 = performance.now();
   const { grid } = createWorld(pieces);
